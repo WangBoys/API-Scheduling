@@ -6,26 +6,64 @@
 
 ## 1. 安装
 
-包托管在**内网 GitLab**（非 Packagist，项目为 Public 公开可见，无需鉴权）。宿主项目 `composer.json` 增加 VCS 仓库并 require：
+包托管在**内网 GitLab**（非 Packagist，项目为 Public 公开可见，无需鉴权）。
+
+**注意：宿主构建容器里没有 `git` 命令，因此不能用 `type=vcs` 引入**（自建 GitLab 的 VCS driver 只能靠 git clone，`no-api: true` 反而是强制走 git）。改用 Composer 原生的 **`package` repository + GitLab archive zip**：Composer 直接 HTTP 下载 zip，全程不调用 git。此方案已实测通过，无需任何插件、无需 SSH key / PAT、无需 Packagist。
+
+宿主项目 `composer.json` 增加：
 
 ```json
 {
   "repositories": [
     {
-      "type": "vcs",
-      "url": "http://dfxcsaas.secxun.com:82/dg-unityguard-platform/tool/api-scheduling/api-scheduling-service.git",
-      "no-api": true
+      "type": "package",
+      "package": {
+        "name": "ax/api-scheduling",
+        "version": "1.0.2",
+        "type": "library",
+        "dist": {
+          "url": "http://dfxcsaas.secxun.com:82/dg-unityguard-platform/tool/api-scheduling/api-scheduling-service/-/archive/v1.0.2/api-scheduling-service-v1.0.2.zip",
+          "type": "zip"
+        },
+        "require": {
+          "hyperf/di": "~2.2.0",
+          "hyperf/http-server": "~2.2.0",
+          "hyperf/db-connection": "~2.2.0",
+          "hyperf/redis": "~2.2.0",
+          "hyperf/guzzle": "~2.2.0",
+          "hyperf/amqp": "~2.2.0",
+          "hyperf/logger": "~2.2.0",
+          "hyperf/utils": "~2.2.0",
+          "guzzlehttp/guzzle": "^6.5 || ^7.0",
+          "psr/log": "^1.1"
+        },
+        "autoload": {
+          "psr-4": { "AX\\ApiScheduling\\": "src/" }
+        },
+        "extra": {
+          "hyperf": { "config": "AX\\ApiScheduling\\ConfigProvider" }
+        }
+      }
     }
   ],
   "require": {
     "ax/api-scheduling": "^1.0"
+  },
+  "config": {
+    "secure-http": false
   }
 }
 ```
 
-> `no-api: true` 让 Composer 走纯 git clone 而不调用 GitLab API（内网地址 API 通常不可用）。版本用 git tag 管理，`^1.0` 解析到初版 tag `v1.0.0`。仓库为 Public，无需 `auth.json` / PAT。无需 Packagist。
+关键说明：
 
-包通过 `extra.hyperf.config` 自动加载 `AX\ApiScheduling\ConfigProvider`，完成接口绑定、注解扫描（`@Controller`/`@RequestMapping`/`@Inject`/`@Consumer`，见 2.4）、日志兜底绑定与迁移发布。**管理 API 路由用 `@Controller` 注解自动注册，外层无需改 `config/routes.php`（见 3.1）**。
+- **`package` 仓库完全不读 zip 内的 `composer.json`**：上面的 `require` / `autoload` / `extra` 都是手工内联的元数据，必须与库保持一致，缺一不可。库的 `extra.hyperf.config` 靠这里内联才会写入 `installed.json`，Hyperf 才能自动加载 `ConfigProvider`。
+- **`version` 手工维护**：Composer 不会自动感知新 tag。发新版时要同时改 `version` 和 `dist.url` 两处的版本号（例如都改成 `1.0.3` / `v1.0.3`），再 `composer update ax/api-scheduling`。`require` 写 `^1.0` 可继续沿用，无需跟着改。
+- **`secure-http: false`**：内网 GitLab 是 `http`（`:82` 非 HTTPS），Composer 2.2 默认禁止 http 下载，需此开关。它是全局配置；若宿主无法接受，需在内网配 HTTPS 反向代理后把 `dist.url` 换成 https 并去掉此开关。
+- 当前最新稳定版为 `v1.0.2`（`v1.0.0`/`v1.0.1` 为早期版本，建议直接用 `1.0.2`）。
+- GitLab archive 顶层是单一目录，Composer 下载器会自动剥离，`vendor/ax/api-scheduling/` 下直接是 `src/`、`migrations/` 等。
+
+包通过内联的 `extra.hyperf.config` 自动加载 `AX\ApiScheduling\ConfigProvider`，完成接口绑定、注解扫描（`@Controller`/`@RequestMapping`/`@Inject`/`@Consumer`，见 2.4）、日志兜底绑定与迁移发布。**管理 API 路由用 `@Controller` 注解自动注册，外层无需改 `config/routes.php`（见 3.1）**。
 
 初始化数据库（发布建表 SQL；日志 channel 配置为可选发布）：
 
