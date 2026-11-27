@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client\Auth;
+namespace AX\ApiScheduling\Client\Auth;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Constants;
-use GuzzleHttp\Client;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Constants;
+use Hyperf\Guzzle\ClientFactory;
 use Hyperf\Redis\RedisFactory;
 use Throwable;
 
@@ -21,13 +21,13 @@ class OAuth2ClientCredentials implements AuthInterface
     /** @var RedisFactory */
     private $redisFactory;
 
-    /** @var Client */
-    private $http;
+    /** @var ClientFactory */
+    private $clientFactory;
 
-    public function __construct(RedisFactory $redisFactory, Client $http)
+    public function __construct(RedisFactory $redisFactory, ClientFactory $clientFactory)
     {
         $this->redisFactory = $redisFactory;
-        $this->http = $http;
+        $this->clientFactory = $clientFactory;
     }
 
     public function supports(): string
@@ -67,7 +67,7 @@ class OAuth2ClientCredentials implements AuthInterface
         }
 
         try {
-            $response = $this->http->post($tokenUrl, [
+            $response = $this->clientFactory->create()->post($tokenUrl, [
                 'form_params' => array_filter([
                     'grant_type' => 'client_credentials',
                     'client_id' => $clientId,

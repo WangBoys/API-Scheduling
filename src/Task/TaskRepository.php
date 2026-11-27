@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Task;
+namespace AX\ApiScheduling\Task;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
-use DG\ApiScheduling\Constants;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Constants;
 use Hyperf\DbConnection\Db;
 
 /**

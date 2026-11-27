@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Api;
+namespace AX\ApiScheduling\Api;
 
-use DG\ApiScheduling\Common\AuditLogger;
-use DG\ApiScheduling\Common\ErrorCode;
-use DG\ApiScheduling\Task\TaskDispatcherInterface;
-use DG\ApiScheduling\Task\TaskRepository;
+use AX\ApiScheduling\Common\AuditLogger;
+use AX\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Task\TaskDispatcherInterface;
+use AX\ApiScheduling\Task\TaskRepository;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpServer\Annotation\Controller;
 use Hyperf\HttpServer\Annotation\RequestMapping;

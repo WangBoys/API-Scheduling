@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Tests\Unit;
+namespace AX\ApiScheduling\Tests\Unit;
 
-use DG\ApiScheduling\Common\Redactor;
-use DG\ApiScheduling\Constants;
+use AX\ApiScheduling\Common\Redactor;
+use AX\ApiScheduling\Constants;
 use PHPUnit\Framework\TestCase;
 
 class RedactorTest extends TestCase

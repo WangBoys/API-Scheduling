@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Tests\Integration;
+namespace AX\ApiScheduling\Tests\Integration;
 
 use PDO;
 use PHPUnit\Framework\TestCase;

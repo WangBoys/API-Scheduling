@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Task;
+namespace AX\ApiScheduling\Task;
 
 /**
  * Business idempotency key helper. Produces a stable, normalized key instead of

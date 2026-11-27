@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Constants;
-use DG\ApiScheduling\Registry\Model\RegistrationSnapshot;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Constants;
+use AX\ApiScheduling\Registry\Model\RegistrationSnapshot;
 use Hyperf\Redis\RedisFactory;
 use Throwable;
 
 /**
- * Two-level token bucket (provider + endpoint) backed by hyperf/rate-limiter's
- * Redis-based Lua primitives. Falls back to a local sliding window when Redis
- * is unavailable so a Redis outage never blocks outbound calls.
+ * Two-level token bucket (provider + endpoint) implemented with Redis + Lua
+ * directly. Falls back to a local sliding window when Redis is unavailable so
+ * a Redis outage never blocks outbound calls.
  */
 class RateLimiter
 {

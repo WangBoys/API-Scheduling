@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client\Auth;
+namespace AX\ApiScheduling\Client\Auth;
 
-use DG\ApiScheduling\Registry\Model\RegistrationSnapshot;
+use AX\ApiScheduling\Registry\Model\RegistrationSnapshot;
 
 final class AuthContext
 {

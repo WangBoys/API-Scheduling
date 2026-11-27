@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Task;
+namespace AX\ApiScheduling\Task;
 
 interface TaskDispatcherInterface
 {

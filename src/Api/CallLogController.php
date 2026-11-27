@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Api;
+namespace AX\ApiScheduling\Api;
 
-use DG\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Common\ErrorCode;
 use Hyperf\DbConnection\Db;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpServer\Annotation\Controller;

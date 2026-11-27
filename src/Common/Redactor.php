@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Common;
+namespace AX\ApiScheduling\Common;
 
-use DG\ApiScheduling\Constants;
+use AX\ApiScheduling\Constants;
 
 /**
  * Masks sensitive values and truncates payloads for call-log summaries.

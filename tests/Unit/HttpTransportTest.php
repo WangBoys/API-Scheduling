@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Tests\Unit;
+namespace AX\ApiScheduling\Tests\Unit;
 
-use DG\ApiScheduling\Client\HttpTransport;
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Client\HttpTransport;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;

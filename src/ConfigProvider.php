@@ -2,20 +2,27 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling;
+namespace AX\ApiScheduling;
 
-use DG\ApiScheduling\Client\ApiClient;
-use DG\ApiScheduling\Client\ApiClientInterface;
-use DG\ApiScheduling\Client\Auth\AuthInterface;
-use DG\ApiScheduling\Client\Auth\AuthManager;
-use DG\ApiScheduling\Client\ConcurrencyLimiter;
-use DG\ApiScheduling\Client\ConcurrencyLimiterInterface;
-use DG\ApiScheduling\Common\MetricsInterface;
-use DG\ApiScheduling\Common\NullMetrics;
-use DG\ApiScheduling\Registry\Registry;
-use DG\ApiScheduling\Registry\RegistryInterface;
-use DG\ApiScheduling\Task\RabbitTaskDispatcher;
-use DG\ApiScheduling\Task\TaskDispatcherInterface;
+use AX\ApiScheduling\Client\ApiClient;
+use AX\ApiScheduling\Client\ApiClientInterface;
+use AX\ApiScheduling\Client\Auth\AuthInterface;
+use AX\ApiScheduling\Client\Auth\AuthManager;
+use AX\ApiScheduling\Client\ConcurrencyLimiter;
+use AX\ApiScheduling\Client\ConcurrencyLimiterInterface;
+use AX\ApiScheduling\Common\MetricsInterface;
+use AX\ApiScheduling\Common\NullMetrics;
+use AX\ApiScheduling\Constants;
+use AX\ApiScheduling\Registry\Registry;
+use AX\ApiScheduling\Registry\RegistryInterface;
+use AX\ApiScheduling\Task\RabbitTaskDispatcher;
+use AX\ApiScheduling\Task\TaskDispatcherInterface;
+use Hyperf\Contract\ConfigInterface;
+use Hyperf\Logger\LoggerFactory;
+use Monolog\Formatter\LineFormatter;
+use Monolog\Handler\StreamHandler;
+use Monolog\Logger;
+use Psr\Log\LoggerInterface;
 
 class ConfigProvider
 {
@@ -29,6 +36,36 @@ class ConfigProvider
                 TaskDispatcherInterface::class => RabbitTaskDispatcher::class,
                 ConcurrencyLimiterInterface::class => ConcurrencyLimiter::class,
                 MetricsInterface::class => NullMetrics::class,
+                // 日志兜底：宿主未绑定 LoggerInterface 时，库内自建 api-scheduling channel。
+                // Hyperf 中宿主 config/autoload/dependencies.php 的同名绑定优先于此处的包绑定，
+                // 因此宿主一旦绑定 LoggerInterface，下面的闭包不会被使用，完全以宿主为准。
+                LoggerInterface::class => static function ($container) {
+                    /** @var ConfigInterface $config */
+                    $config = $container->get(ConfigInterface::class);
+                    $channel = Constants::LOG_CHANNEL;
+                    // 宿主若已配置 api-scheduling channel，则完全以宿主配置为准。
+                    if (!$config->has('logger.' . $channel)) {
+                        $config->set('logger.' . $channel, [
+                            'handler' => [
+                                'class' => StreamHandler::class,
+                                'constructor' => [
+                                    'stream' => 'php://stdout',
+                                    'level' => Logger::DEBUG,
+                                ],
+                            ],
+                            'formatter' => [
+                                'class' => LineFormatter::class,
+                                'constructor' => [
+                                    'format' => "[%datetime%] %channel%.%level_name%: %message% %context% %extra%\n",
+                                    'dateFormat' => 'Y-m-d H:i:s',
+                                    'allowInlineLineBreaks' => true,
+                                    'ignoreEmptyContextAndExtra' => true,
+                                ],
+                            ],
+                        ]);
+                    }
+                    return $container->get(LoggerFactory::class)->get($channel);
+                },
             ],
             'annotations' => [
                 'scan' => [
@@ -44,6 +81,12 @@ class ConfigProvider
                     'description' => 'SQL migrations for api-scheduling middleware',
                     'source' => dirname(__DIR__) . '/migrations/create_tables.sql',
                     'target' => BASE_PATH . '/migrations/api_scheduling_create_tables.sql',
+                ],
+                [
+                    'id' => 'api-scheduling-logger',
+                    'description' => 'Optional logger channel config for api-scheduling (customize handler)',
+                    'source' => dirname(__DIR__) . '/publish/logger.php',
+                    'target' => BASE_PATH . '/config/api_scheduling_logger.php',
                 ],
             ],
         ];

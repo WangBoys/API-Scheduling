@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Common;
+namespace AX\ApiScheduling\Common;
 
 /**
  * Uniform result wrapper. All exceptions from a supplier are normalized; the

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Registry\Model;
+namespace AX\ApiScheduling\Registry\Model;
 
 /**
  * Supplier-level registration. Credentials are stored in plaintext by explicit
