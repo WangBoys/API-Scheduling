@@ -14,7 +14,7 @@
         "hyperf/amqp": "~2.2.0",
         "hyperf/logger": "~2.2.0",
         "hyperf/utils": "~2.2.0",
-        "guzzlehttp/guzzle": "^6.5",
+        "guzzlehttp/guzzle": "^6.5 || ^7.0",
         "psr/log": "^1.1"
     },
     "require-dev": {
