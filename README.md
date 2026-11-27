@@ -13,23 +13,32 @@
   "repositories": [
     {
       "type": "vcs",
-      "url": "git@gitlab.example.com:your-group/api-scheduling.git"
+      "url": "http://dfxcsaas.secxun.com:82/dg-unityguard-platform/tool/api-scheduling/api-scheduling-service.git",
+      "no-api": true
     }
   ],
   "require": {
-    "ax/api-scheduling": "^1.0"
+    "ax/api-scheduling": "dev-dev"
   }
 }
 ```
 
-鉴权二选一：
-- SSH：在宿主部署机器配置对该仓库有读权限的 **deploy key**（`~/.ssh/config` 指向专用私钥）。
-- HTTPS：用个人访问令牌（PAT），在宿主 `auth.json` 写：
-  ```json
-  { "git-hosts": { "gitlab.example.com": { "username": "oauth2", "password": "<PAT>" } } }
-  ```
+> `no-api: true` 让 Composer 走纯 git clone 而不调用 GitLab API（内网地址 API 通常不可用）。当前代码在 `dev` 分支、尚无正式 tag，故用 `dev-dev` 引用该分支；正式发版打 tag 后可改为 `^1.0`。
 
-版本用 git tag 管理（`composer require ax/api-scheduling:^1.0` 解析 tag）。无需 Packagist、无需公开仓库。
+鉴权：仓库走 HTTP，在宿主 `auth.json`（项目根目录或 `~/.composer/auth.json`）用个人访问令牌（PAT）配置 `http-basic`，host 需带端口：
+
+```json
+{
+  "http-basic": {
+    "dfxcsaas.secxun.com:82": {
+      "username": "oauth2",
+      "password": "<PAT>"
+    }
+  }
+}
+```
+
+无需 Packagist、无需公开仓库。
 
 包通过 `extra.hyperf.config` 自动加载 `DG\ApiScheduling\ConfigProvider`，完成接口绑定、注解路由扫描（`src/Api`、`src/Task`）、迁移发布。
 
