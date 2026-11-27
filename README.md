@@ -6,7 +6,7 @@
 
 ## 1. 安装
 
-包托管在**内网 GitLab**（非 Packagist）。宿主项目 `composer.json` 增加 VCS 仓库并 require：
+包托管在**内网 GitLab**（非 Packagist，项目为 Public 公开可见，无需鉴权）。宿主项目 `composer.json` 增加 VCS 仓库并 require：
 
 ```json
 {
@@ -18,27 +18,12 @@
     }
   ],
   "require": {
-    "ax/api-scheduling": "dev-dev"
+    "ax/api-scheduling": "^1.0"
   }
 }
 ```
 
-> `no-api: true` 让 Composer 走纯 git clone 而不调用 GitLab API（内网地址 API 通常不可用）。当前代码在 `dev` 分支、尚无正式 tag，故用 `dev-dev` 引用该分支；正式发版打 tag 后可改为 `^1.0`。
-
-鉴权：仓库走 HTTP，在宿主 `auth.json`（项目根目录或 `~/.composer/auth.json`）用个人访问令牌（PAT）配置 `http-basic`，host 需带端口：
-
-```json
-{
-  "http-basic": {
-    "dfxcsaas.secxun.com:82": {
-      "username": "oauth2",
-      "password": "<PAT>"
-    }
-  }
-}
-```
-
-无需 Packagist、无需公开仓库。
+> `no-api: true` 让 Composer 走纯 git clone 而不调用 GitLab API（内网地址 API 通常不可用）。版本用 git tag 管理，`^1.0` 解析到初版 tag `v1.0.0`。仓库为 Public，无需 `auth.json` / PAT。无需 Packagist。
 
 包通过 `extra.hyperf.config` 自动加载 `DG\ApiScheduling\ConfigProvider`，完成接口绑定、注解路由扫描（`src/Api`、`src/Task`）、迁移发布。
 

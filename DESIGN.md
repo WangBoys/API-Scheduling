@@ -122,7 +122,7 @@ src/
 - **并发、限流、熔断、配置缓存均走 Redis 全局共享**：并发用 Sorted Set 公平等待队列 + Lua 原子发放，预留槽位全局一份；因此跨服务的总体并发上限精确受控。
 - 两个服务都跑 consumer，共同竞争同一任务队列；DB 任务表为事实源，乐观锁 `pending→running` 抢占天然防重复执行。
 - 命名空间统一 `tenant_id='default'`；注册名 `provider/endpoint` 是调用方引用名，不是数据库主键。
-- **引入方式**：包托管在内网 GitLab，宿主 `composer.json` 配置 `repositories` 为 VCS 类型指向仓库地址，走 SSH deploy key 或 HTTPS PAT（`auth.json`）鉴权，按 git tag 版本 `composer require ax/api-scheduling:^1.0`；无需 Packagist。
+- **引入方式**：包托管在内网 GitLab（Public 公开，无需鉴权），宿主 `composer.json` 配置 `repositories` 为 VCS 类型指向仓库地址并加 `no-api: true`，按 git tag 版本 `composer require ax/api-scheduling:^1.0`；无需 Packagist、无需 SSH key / PAT。
 
 ## 10. 明确不做
 
