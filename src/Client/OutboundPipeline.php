@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Client\Auth\AuthContext;
-use DG\ApiScheduling\Client\Auth\AuthManager;
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Common\MetricsInterface;
-use DG\ApiScheduling\Common\Result;
-use DG\ApiScheduling\Common\Trace;
+use AX\ApiScheduling\Client\Auth\AuthContext;
+use AX\ApiScheduling\Client\Auth\AuthManager;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Common\MetricsInterface;
+use AX\ApiScheduling\Common\Result;
+use AX\ApiScheduling\Common\Trace;
 use Hyperf\Utils\Coroutine;
 
 /**

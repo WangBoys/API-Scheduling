@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling;
+namespace AX\ApiScheduling;
 
 final class Constants
 {

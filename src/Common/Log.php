@@ -2,14 +2,23 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Common;
+namespace AX\ApiScheduling\Common;
 
+use AX\ApiScheduling\Constants;
+use Hyperf\Utils\ApplicationContext;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Structured logging facade. Uses the host logger bound to LoggerInterface,
- * falling back to NullLogger when absent. Never logs raw credentials.
+ * Structured logging facade.
+ *
+ * Resolution order:
+ *   1. logger injected via setLogger() (explicit override, highest priority);
+ *   2. LoggerInterface bound in the container (host binding or the package's
+ *      own fallback binding in ConfigProvider);
+ *   3. NullLogger as the last resort (bootstrap / non-Hyperf contexts such as tests).
+ *
+ * Never logs raw credentials; all records carry component=api-scheduling.
  */
 final class Log
 {
@@ -23,7 +32,16 @@ final class Log
 
     public static function logger(): LoggerInterface
     {
-        return self::$logger ?? new NullLogger();
+        if (self::$logger !== null) {
+            return self::$logger;
+        }
+        if (ApplicationContext::hasContainer()) {
+            $container = ApplicationContext::getContainer();
+            if ($container->has(LoggerInterface::class)) {
+                return $container->get(LoggerInterface::class);
+            }
+        }
+        return new NullLogger();
     }
 
     public static function info(string $message, array $context = []): void
@@ -48,7 +66,7 @@ final class Log
 
     private static function normalize(array $context): array
     {
-        $context['component'] = 'api-scheduling';
+        $context['component'] = Constants::LOG_CHANNEL;
         return $context;
     }
 

@@ -12,7 +12,7 @@ if (is_file($vendorAutoload)) {
     require $vendorAutoload;
 } else {
     spl_autoload_register(static function (string $class) use ($root) {
-        $prefix = 'DG\\ApiScheduling\\';
+        $prefix = 'AX\\ApiScheduling\\';
         if (strpos($class, $prefix) === 0) {
             $relative = substr($class, strlen($prefix));
             $file = $root . '/src/' . str_replace('\\', '/', $relative) . '.php';

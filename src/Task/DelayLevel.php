@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Task;
+namespace AX\ApiScheduling\Task;
 
-use DG\ApiScheduling\Constants;
+use AX\ApiScheduling\Constants;
 
 /**
  * Fixed TTL delay levels for the DLX-based retry wake-up.

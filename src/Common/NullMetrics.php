@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Common;
+namespace AX\ApiScheduling\Common;
 
 /**
  * Default no-op metrics. Hosts may bind MetricsInterface to a real collector.

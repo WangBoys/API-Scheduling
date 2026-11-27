@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Registry\Model\RegistrationSnapshot;
+use AX\ApiScheduling\Registry\Model\RegistrationSnapshot;
 
 /**
  * Concurrency slot store boundary. The default implementation is process-local;

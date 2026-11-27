@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Common\Redactor;
-use DG\ApiScheduling\Constants;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Common\Redactor;
+use AX\ApiScheduling\Constants;
 use Hyperf\DbConnection\Db;
 use Throwable;
 

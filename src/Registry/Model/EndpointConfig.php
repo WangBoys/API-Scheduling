@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Registry\Model;
+namespace AX\ApiScheduling\Registry\Model;
 
 class EndpointConfig
 {

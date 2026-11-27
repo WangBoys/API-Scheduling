@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client\Auth;
+namespace AX\ApiScheduling\Client\Auth;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
 
 /**
  * Placeholder for HMAC signature auth. The SPI slot is reserved; first release

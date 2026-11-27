@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Constants;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Constants;
 use Hyperf\Redis\RedisFactory;
 use Throwable;
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Registry\Model;
+namespace AX\ApiScheduling\Registry\Model;
 
 /**
  * Immutable configuration snapshot taken at call start. In-flight calls keep

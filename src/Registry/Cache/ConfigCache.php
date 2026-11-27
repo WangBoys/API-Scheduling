@@ -2,12 +2,11 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Registry\Cache;
+namespace AX\ApiScheduling\Registry\Cache;
 
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Constants;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Constants;
 use Hyperf\Redis\RedisFactory;
-use Redis;
 use Throwable;
 
 /**
@@ -88,7 +87,7 @@ class ConfigCache
         }
     }
 
-    private function redis(): ?Redis
+    private function redis()
     {
         try {
             return $this->redisFactory->get('default');

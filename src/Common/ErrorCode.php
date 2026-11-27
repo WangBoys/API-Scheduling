@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Common;
+namespace AX\ApiScheduling\Common;
 
 /**
  * Standard error codes. Suppliers' raw errors are never propagated directly;

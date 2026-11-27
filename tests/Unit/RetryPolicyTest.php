@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Tests\Unit;
+namespace AX\ApiScheduling\Tests\Unit;
 
-use DG\ApiScheduling\Client\RetryPolicy;
-use DG\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Client\RetryPolicy;
+use AX\ApiScheduling\Common\ErrorCode;
 use PHPUnit\Framework\TestCase;
 
 class RetryPolicyTest extends TestCase

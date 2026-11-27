@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Constants;
-use DG\ApiScheduling\Registry\Model\RegistrationSnapshot;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Constants;
+use AX\ApiScheduling\Registry\Model\RegistrationSnapshot;
 use Hyperf\Redis\RedisFactory;
 use Hyperf\Utils\Coroutine;
 use Throwable;
@@ -123,7 +123,7 @@ class ConcurrencyLimiter implements ConcurrencyLimiterInterface
     }
 
     /**
-     * @return Redis|null
+     * @return object|null Redis connection (phpredis or Predis) when available, else null
      */
     private function redis()
     {

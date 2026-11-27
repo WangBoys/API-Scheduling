@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Task;
+namespace AX\ApiScheduling\Task;
 
-use DG\ApiScheduling\Client\CallContext;
-use DG\ApiScheduling\Client\OutboundPipeline;
-use DG\ApiScheduling\Common\Log;
-use DG\ApiScheduling\Common\Result;
-use DG\ApiScheduling\Constants;
-use DG\ApiScheduling\Registry\RegistryInterface;
+use AX\ApiScheduling\Client\CallContext;
+use AX\ApiScheduling\Client\OutboundPipeline;
+use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Common\Result;
+use AX\ApiScheduling\Constants;
+use AX\ApiScheduling\Registry\RegistryInterface;
 
 /**
  * Executes one claimed task through the shared outbound pipeline. The worker

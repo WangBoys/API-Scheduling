@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Registry;
+namespace AX\ApiScheduling\Registry;
 
-use DG\ApiScheduling\Registry\Model\RegistrationSnapshot;
+use AX\ApiScheduling\Registry\Model\RegistrationSnapshot;
 
 interface RegistryInterface
 {

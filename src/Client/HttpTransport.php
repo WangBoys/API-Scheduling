@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\TransferException;

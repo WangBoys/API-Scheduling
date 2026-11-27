@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Common;
+namespace AX\ApiScheduling\Common;
 
 use Hyperf\DbConnection\Db;
 use Throwable;

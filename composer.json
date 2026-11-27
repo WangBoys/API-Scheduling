@@ -11,29 +11,28 @@
         "hyperf/db-connection": "~2.2.0",
         "hyperf/redis": "~2.2.0",
         "hyperf/guzzle": "~2.2.0",
-        "hyperf/rate-limiter": "~2.2.0",
         "hyperf/amqp": "~2.2.0",
         "hyperf/logger": "~2.2.0",
         "hyperf/utils": "~2.2.0",
+        "guzzlehttp/guzzle": "^6.5",
         "psr/log": "^1.1"
     },
     "require-dev": {
-        "phpunit/phpunit": "^9.5",
-        "guzzlehttp/guzzle": "^6.5"
+        "phpunit/phpunit": "^9.5"
     },
     "autoload": {
         "psr-4": {
-            "DG\\ApiScheduling\\": "src/"
+            "AX\\ApiScheduling\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "DG\\ApiScheduling\\Tests\\": "tests/"
+            "AX\\ApiScheduling\\Tests\\": "tests/"
         }
     },
     "extra": {
         "hyperf": {
-            "config": "DG\\ApiScheduling\\ConfigProvider"
+            "config": "AX\\ApiScheduling\\ConfigProvider"
         }
     },
     "config": {

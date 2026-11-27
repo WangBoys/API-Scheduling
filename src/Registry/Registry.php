@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Registry;
+namespace AX\ApiScheduling\Registry;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
-use DG\ApiScheduling\Constants;
-use DG\ApiScheduling\Registry\Cache\ConfigCache;
-use DG\ApiScheduling\Registry\Model\EndpointConfig;
-use DG\ApiScheduling\Registry\Model\ProviderConfig;
-use DG\ApiScheduling\Registry\Model\RegistrationSnapshot;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Constants;
+use AX\ApiScheduling\Registry\Cache\ConfigCache;
+use AX\ApiScheduling\Registry\Model\EndpointConfig;
+use AX\ApiScheduling\Registry\Model\ProviderConfig;
+use AX\ApiScheduling\Registry\Model\RegistrationSnapshot;
 use Hyperf\DbConnection\Db;
 
 class Registry implements RegistryInterface

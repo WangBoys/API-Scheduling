@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Common\Result;
+use AX\ApiScheduling\Common\Result;
 
 /**
  * SDK entry point injected into host services via the Hyperf container:

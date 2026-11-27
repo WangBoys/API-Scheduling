@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Api;
+namespace AX\ApiScheduling\Api;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\AuditLogger;
-use DG\ApiScheduling\Registry\RegistryInterface;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\AuditLogger;
+use AX\ApiScheduling\Registry\RegistryInterface;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpServer\Annotation\Controller;
 use Hyperf\HttpServer\Annotation\RequestMapping;

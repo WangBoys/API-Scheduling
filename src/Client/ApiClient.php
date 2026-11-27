@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Client;
+namespace AX\ApiScheduling\Client;
 
-use DG\ApiScheduling\Common\ApiException;
-use DG\ApiScheduling\Common\ErrorCode;
-use DG\ApiScheduling\Common\Result;
-use DG\ApiScheduling\Common\Trace;
-use DG\ApiScheduling\Constants;
-use DG\ApiScheduling\Registry\RegistryInterface;
-use DG\ApiScheduling\Task\TaskDispatcherInterface;
-use DG\ApiScheduling\Task\TaskRepository;
+use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Common\Result;
+use AX\ApiScheduling\Common\Trace;
+use AX\ApiScheduling\Constants;
+use AX\ApiScheduling\Registry\RegistryInterface;
+use AX\ApiScheduling\Task\TaskDispatcherInterface;
+use AX\ApiScheduling\Task\TaskRepository;
 
 /**
  * Default SDK implementation.

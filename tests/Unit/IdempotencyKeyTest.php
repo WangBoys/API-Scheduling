@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace DG\ApiScheduling\Tests\Unit;
+namespace AX\ApiScheduling\Tests\Unit;
 
-use DG\ApiScheduling\Task\IdempotencyKey;
+use AX\ApiScheduling\Task\IdempotencyKey;
 use PHPUnit\Framework\TestCase;
 
 class IdempotencyKeyTest extends TestCase
