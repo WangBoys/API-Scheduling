@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DG\ApiScheduling;
+
+final class Constants
+{
+    public const VERSION = '1.0.0';
+
+    public const DEFAULT_TENANT_ID = 'default';
+
+    public const CACHE_TTL = 300; // 5 min
+
+    public const CACHE_PREFIX = 'api_sched:cfg:';
+
+    public const RATE_LIMIT_PREFIX = 'api_sched:rl:';
+
+    public const CONCURRENCY_PREFIX = 'api_sched:cc:';
+
+    public const CIRCUIT_PREFIX = 'api_sched:cb:';
+
+    public const OAUTH_TOKEN_PREFIX = 'api_sched:oauth:';
+
+    public const EXCHANGE = 'third-api-scheduling.exchange';
+
+    public const QUEUE_PREFIX = 'third-api-scheduling.queue.';
+
+    public const DLQ_QUEUE = 'third-api-scheduling.dlq';
+
+    // failed-task retry: fixed TTL delay levels (seconds); backoff rounds up to nearest level
+    public const DELAY_LEVELS = [1, 5, 30, 300, 3600];
+
+    public const DELAY_ROUTING_PREFIX = 'delay.';
+
+    public const DELAY_QUEUE_PREFIX = 'third-api-scheduling.delay.';
+
+    // dead-letter routing key: expired delayed messages route back to the main task queue
+    public const DLX_ROUTING_KEY = 'task';
+
+    // routing key for exhausted tasks routed to the dead-letter queue
+    public const DLQ_ROUTING_KEY = 'dlq';
+
+    public const LOG_CHANNEL = 'api-scheduling';
+
+    // task status
+    public const TASK_PENDING = 'pending';
+
+    public const TASK_RUNNING = 'running';
+
+    public const TASK_SUCCESS = 'success';
+
+    public const TASK_FAILED = 'failed';
+
+    // idempotency scope
+    public const SCOPE_PROVIDER = 'provider';
+
+    public const SCOPE_ENDPOINT = 'endpoint';
+
+    // max body summary bytes in call log
+    public const LOG_SUMMARY_MAX_BYTES = 4096;
+
+    // default call log retention days
+    public const LOG_RETENTION_DAYS = 365;
+
+    private function __construct()
+    {
+    }
+}

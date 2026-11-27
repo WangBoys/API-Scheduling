@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+namespace DG\ApiScheduling\Registry;
+
+use DG\ApiScheduling\Common\ApiException;
+use DG\ApiScheduling\Common\ErrorCode;
+use DG\ApiScheduling\Constants;
+use DG\ApiScheduling\Registry\Cache\ConfigCache;
+use DG\ApiScheduling\Registry\Model\EndpointConfig;
+use DG\ApiScheduling\Registry\Model\ProviderConfig;
+use DG\ApiScheduling\Registry\Model\RegistrationSnapshot;
+use Hyperf\DbConnection\Db;
+
+class Registry implements RegistryInterface
+{
+    /** @var ConfigCache */
+    private $cache;
+
+    public function __construct(ConfigCache $cache)
+    {
+        $this->cache = $cache;
+    }
+
+    public function resolve(string $name): ?RegistrationSnapshot
+    {
+        if (strpos($name, '/') === false) {
+            return null;
+        }
+        [$providerName, $endpointName] = explode('/', $name, 2);
+        $key = md5($name);
+
+        $data = $this->cache->get($key, function () use ($providerName, $endpointName) {
+            $providerRow = Db::table('api_scheduling_provider')
+                ->where('name', $providerName)
+                ->where('tenant_id', Constants::DEFAULT_TENANT_ID)
+                ->first();
+            if (!$providerRow) {
+                return null;
+            }
+            $endpointRow = Db::table('api_scheduling_endpoint')
+                ->where('provider_id', $providerRow->id)
+                ->where('name', $endpointName)
+                ->where('tenant_id', Constants::DEFAULT_TENANT_ID)
+                ->first();
+            if (!$endpointRow) {
+                return null;
+            }
+            return [
+                'provider' => (array) $providerRow,
+                'endpoint' => (array) $endpointRow,
+                'name' => $providerName . '/' . $endpointName,
+            ];
+        });
+
+        if (!is_array($data)) {
+            return null;
+        }
+
+        $provider = ProviderConfig::fromArray($data['provider'] ?? []);
+        $endpoint = EndpointConfig::fromArray($data['endpoint'] ?? []);
+        if (!$provider->enabled || !$endpoint->enabled) {
+            return null;
+        }
+        $snapshot = new RegistrationSnapshot($provider, $endpoint);
+        $snapshot->name = $name;
+        return $snapshot;
+    }
+
+    public function listProviders(array $filters = []): array
+    {
+        $query = Db::table('api_scheduling_provider')
+            ->where('tenant_id', Constants::DEFAULT_TENANT_ID);
+        if (isset($filters['enabled'])) {
+            $query->where('enabled', (int) $filters['enabled']);
+        }
+        if (!empty($filters['keyword'])) {
+            $query->where('name', 'like', '%' . $filters['keyword'] . '%');
+        }
+        $rows = $query->orderBy('id', 'desc')->get();
+        return array_map(static function ($row) {
+            $arr = (array) $row;
+            $arr['credentials'] = ProviderConfig::fromArray($arr)->credentials;
+            return $arr;
+        }, $rows->toArray());
+    }
+
+    public function listEndpoints(array $filters = []): array
+    {
+        $query = Db::table('api_scheduling_endpoint')
+            ->where('tenant_id', Constants::DEFAULT_TENANT_ID);
+        if (isset($filters['provider_id'])) {
+            $query->where('provider_id', (int) $filters['provider_id']);
+        }
+        if (isset($filters['enabled'])) {
+            $query->where('enabled', (int) $filters['enabled']);
+        }
+        $rows = $query->orderBy('id', 'desc')->get();
+        return array_map(static function ($row) {
+            $arr = (array) $row;
+            $arr['policies'] = EndpointConfig::fromArray($arr)->policies;
+            return $arr;
+        }, $rows->toArray());
+    }
+
+    public function findProvider(int $id): ?array
+    {
+        $row = Db::table('api_scheduling_provider')
+            ->where('id', $id)
+            ->where('tenant_id', Constants::DEFAULT_TENANT_ID)
+            ->first();
+        if (!$row) {
+            return null;
+        }
+        $arr = (array) $row;
+        $arr['credentials'] = ProviderConfig::fromArray($arr)->credentials;
+        return $arr;
+    }
+
+    public function findEndpoint(int $id): ?array
+    {
+        $row = Db::table('api_scheduling_endpoint')
+            ->where('id', $id)
+            ->where('tenant_id', Constants::DEFAULT_TENANT_ID)
+            ->first();
+        if (!$row) {
+            return null;
+        }
+        $arr = (array) $row;
+        $arr['policies'] = EndpointConfig::fromArray($arr)->policies;
+        return $arr;
+    }
+
+    public function saveProvider(array $data): int
+    {
+        $payload = [
+            'name' => (string) ($data['name'] ?? ''),
+            'base_url' => rtrim((string) ($data['base_url'] ?? ''), '/'),
+            'credentials' => json_encode($data['credentials'] ?? [], JSON_UNESCAPED_UNICODE),
+            'policies' => json_encode($data['policies'] ?? [], JSON_UNESCAPED_UNICODE),
+            'default_headers' => json_encode($data['default_headers'] ?? [], JSON_UNESCAPED_UNICODE),
+            'enabled' => (int) ($data['enabled'] ?? 1),
+            'tenant_id' => Constants::DEFAULT_TENANT_ID,
+        ];
+        if ($payload['name'] === '' || $payload['base_url'] === '') {
+            throw new ApiException(ErrorCode::CONFIG_INVALID, 'name and base_url are required');
+        }
+        $id = (int) ($data['id'] ?? 0);
+        if ($id > 0) {
+            $old = $this->findProvider($id);
+            $oldNames = $old ? $this->endpointNames((int) $old['id']) : [];
+            $payload['updated_at'] = date('Y-m-d H:i:s');
+            Db::table('api_scheduling_provider')->where('id', $id)->update($payload);
+            $this->flushNames($old['name'] ?? '', $oldNames);
+        } else {
+            $payload['created_at'] = date('Y-m-d H:i:s');
+            $payload['updated_at'] = $payload['created_at'];
+            $id = (int) Db::table('api_scheduling_provider')->insertGetId($payload);
+        }
+        return $id;
+    }
+
+    public function saveEndpoint(array $data): int
+    {
+        $payload = [
+            'provider_id' => (int) ($data['provider_id'] ?? 0),
+            'name' => (string) ($data['name'] ?? ''),
+            'method' => strtoupper((string) ($data['method'] ?? 'GET')),
+            'path' => (string) ($data['path'] ?? '/'),
+            'policies' => json_encode($data['policies'] ?? [], JSON_UNESCAPED_UNICODE),
+            'log_body' => (int) ($data['log_body'] ?? 0),
+            'schema_validation' => (int) ($data['schema_validation'] ?? 0),
+            'schema' => $data['schema'] ?? null,
+            'enabled' => (int) ($data['enabled'] ?? 1),
+            'tenant_id' => Constants::DEFAULT_TENANT_ID,
+        ];
+        if ($payload['provider_id'] <= 0 || $payload['name'] === '' || $payload['path'] === '') {
+            throw new ApiException(ErrorCode::CONFIG_INVALID, 'provider_id, name and path are required');
+        }
+        $id = (int) ($data['id'] ?? 0);
+        if ($id > 0) {
+            $old = $this->findEndpoint($id);
+            $payload['updated_at'] = date('Y-m-d H:i:s');
+            Db::table('api_scheduling_endpoint')->where('id', $id)->update($payload);
+            $this->flushEndpointCache($old ?? []);
+        } else {
+            $payload['created_at'] = date('Y-m-d H:i:s');
+            $payload['updated_at'] = $payload['created_at'];
+            $id = (int) Db::table('api_scheduling_endpoint')->insertGetId($payload);
+        }
+        return $id;
+    }
+
+    public function deleteProvider(int $id): bool
+    {
+        $old = $this->findProvider($id);
+        if (!$old) {
+            return false;
+        }
+        $oldNames = $this->endpointNames($id);
+        Db::table('api_scheduling_provider')->where('id', $id)->delete();
+        Db::table('api_scheduling_endpoint')->where('provider_id', $id)->delete();
+        $this->flushNames($old['name'], $oldNames);
+        return true;
+    }
+
+    public function deleteEndpoint(int $id): bool
+    {
+        $old = $this->findEndpoint($id);
+        if (!$old) {
+            return false;
+        }
+        Db::table('api_scheduling_endpoint')->where('id', $id)->delete();
+        $this->flushEndpointCache($old);
+        return true;
+    }
+
+    public function setProviderEnabled(int $id, bool $enabled): bool
+    {
+        $old = $this->findProvider($id);
+        if (!$old) {
+            return false;
+        }
+        Db::table('api_scheduling_provider')->where('id', $id)->update([
+            'enabled' => $enabled ? 1 : 0,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        $this->flushNames($old['name'], $this->endpointNames($id));
+        return true;
+    }
+
+    public function setEndpointEnabled(int $id, bool $enabled): bool
+    {
+        $old = $this->findEndpoint($id);
+        if (!$old) {
+            return false;
+        }
+        Db::table('api_scheduling_endpoint')->where('id', $id)->update([
+            'enabled' => $enabled ? 1 : 0,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        $this->flushEndpointCache($old);
+        return true;
+    }
+
+    private function endpointNames(int $providerId): array
+    {
+        $rows = Db::table('api_scheduling_endpoint')->where('provider_id', $providerId)->get(['name']);
+        $names = [];
+        foreach ($rows as $row) {
+            $names[] = $row->name;
+        }
+        return $names;
+    }
+
+    private function flushNames(string $providerName, array $endpointNames): void
+    {
+        if ($providerName === '') {
+            return;
+        }
+        foreach ($endpointNames as $endpointName) {
+            $this->cache->delete(md5($providerName . '/' . $endpointName));
+        }
+    }
+
+    private function flushEndpointCache(array $endpoint): void
+    {
+        if (empty($endpoint['provider_id']) || empty($endpoint['name'])) {
+            return;
+        }
+        $provider = $this->findProvider((int) $endpoint['provider_id']);
+        if ($provider) {
+            $this->cache->delete(md5($provider['name'] . '/' . $endpoint['name']));
+        }
+    }
+}
