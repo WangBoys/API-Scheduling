@@ -1,4 +1,4 @@
-# ax/api-scheduling
+# ax-unityguard/api-scheduling
 
 服务内 **API 注册与通用管理中间件**（进程内 composer 包 / SDK）。**不是反向代理、不是 Sidecar、不是独立网关**：只在宿主 Hyperf 服务内部提供服务内可调用的 SDK 与页面可用的管理 REST API，统一处理鉴权、限流、并发、熔断、重试与调用记录。
 
@@ -6,74 +6,38 @@
 
 ## 1. 安装
 
-包托管在**内网 GitLab**（非 Packagist，项目为 Public 公开可见，无需鉴权）。
+包已发布到 **Packagist**（公网公开仓库：https://github.com/WangBoys/API-Scheduling）。Packagist 是 Composer 的默认仓库，宿主**零额外配置**：无需 `repositories`、无需 git、无需 SSH key / PAT、无需 `secure-http` 开关。安装默认走 dist zip 下载，构建容器里没有 git 也能装上。
 
-**注意：宿主构建容器里没有 `git` 命令，因此不能用 `type=vcs` 引入**（自建 GitLab 的 VCS driver 只能靠 git clone，`no-api: true` 反而是强制走 git）。改用 Composer 原生的 **`package` repository + GitLab archive zip**：Composer 直接 HTTP 下载 zip，全程不调用 git。此方案已实测通过，无需任何插件、无需 SSH key / PAT、无需 Packagist。
+```bash
+composer require ax-unityguard/api-scheduling:^1.0
+```
 
-宿主项目 `composer.json` 增加：
+或宿主 `composer.json` 里：
 
 ```json
 {
-  "repositories": [
-    {
-      "type": "package",
-      "package": {
-        "name": "ax/api-scheduling",
-        "version": "1.0.2",
-        "type": "library",
-        "dist": {
-          "url": "http://dfxcsaas.secxun.com:82/dg-unityguard-platform/tool/api-scheduling/api-scheduling-service/-/archive/v1.0.2/api-scheduling-service-v1.0.2.zip",
-          "type": "zip"
-        },
-        "require": {
-          "hyperf/di": "~2.2.0",
-          "hyperf/http-server": "~2.2.0",
-          "hyperf/db-connection": "~2.2.0",
-          "hyperf/redis": "~2.2.0",
-          "hyperf/guzzle": "~2.2.0",
-          "hyperf/amqp": "~2.2.0",
-          "hyperf/logger": "~2.2.0",
-          "hyperf/utils": "~2.2.0",
-          "guzzlehttp/guzzle": "^6.5 || ^7.0",
-          "psr/log": "^1.1"
-        },
-        "autoload": {
-          "psr-4": { "AX\\ApiScheduling\\": "src/" }
-        },
-        "extra": {
-          "hyperf": { "config": "AX\\ApiScheduling\\ConfigProvider" }
-        }
-      }
-    }
-  ],
   "require": {
-    "ax/api-scheduling": "^1.0"
-  },
-  "config": {
-    "secure-http": false
+    "ax-unityguard/api-scheduling": "^1.0"
   }
 }
 ```
 
 关键说明：
 
-- **`package` 仓库完全不读 zip 内的 `composer.json`**：上面的 `require` / `autoload` / `extra` 都是手工内联的元数据，必须与库保持一致，缺一不可。库的 `extra.hyperf.config` 靠这里内联才会写入 `installed.json`，Hyperf 才能自动加载 `ConfigProvider`。
-- **`version` 手工维护**：Composer 不会自动感知新 tag。发新版时要同时改 `version` 和 `dist.url` 两处的版本号（例如都改成 `1.0.3` / `v1.0.3`），再 `composer update ax/api-scheduling`。`require` 写 `^1.0` 可继续沿用，无需跟着改。
-- **`secure-http: false`**：内网 GitLab 是 `http`（`:82` 非 HTTPS），Composer 2.2 默认禁止 http 下载，需此开关。它是全局配置；若宿主无法接受，需在内网配 HTTPS 反向代理后把 `dist.url` 换成 https 并去掉此开关。
-- 当前最新稳定版为 `v1.0.2`（`v1.0.0`/`v1.0.1` 为早期版本，建议直接用 `1.0.2`）。
-- GitLab archive 顶层是单一目录，Composer 下载器会自动剥离，`vendor/ax/api-scheduling/` 下直接是 `src/`、`migrations/` 等。
-
-包通过内联的 `extra.hyperf.config` 自动加载 `AX\ApiScheduling\ConfigProvider`，完成接口绑定、注解扫描（`@Controller`/`@RequestMapping`/`@Inject`/`@Consumer`，见 2.4）、日志兜底绑定与迁移发布。**管理 API 路由用 `@Controller` 注解自动注册，外层无需改 `config/routes.php`（见 3.1）**。
+- **包通过 `extra.hyperf.config` 自动加载 `AX\ApiScheduling\ConfigProvider`**，完成接口绑定、注解扫描（`@Controller`/`@RequestMapping`/`@Inject`/`@Consumer`，见 2.4）、日志兜底绑定与迁移发布。**管理 API 路由用 `@Controller` 注解自动注册，外层无需改 `config/routes.php`（见 3.1）**。
+- **命名空间是 `AX\ApiScheduling\`**，与 composer 包名解耦（包名改过但命名空间保持不变），业务代码 `use` 时用命名空间。
+- **升级**：库发新 tag 后宿主只需 `composer update ax-unityguard/api-scheduling`，composer.json 不用改。若装后没拿到最新版本，检查 Packagist 是否已同步到新 tag（发布与 webhook 见第 10 节）。
+- **版本约束**：`^1.0` = `>=1.0.0 <2.0.0`，覆盖整个 1.x；`composer install` 只按 `composer.lock` 安装，要升级必须先 `composer update`。
 
 初始化数据库（发布建表 SQL；日志 channel 配置为可选发布）：
 
 ```bash
-php bin/hyperf.php vendor:publish ax/api-scheduling
+php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling
 # 默认发布：migrations/api_scheduling_create_tables.sql —— 建表 SQL，执行迁移
 # 可选发布（id=api-scheduling-logger）：config/api_scheduling_logger.php —— 自定义日志 channel
 
 # 只发布某一项时：
-php bin/hyperf.php vendor:publish ax/api-scheduling --id=api-scheduling-logger
+php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling --id=api-scheduling-logger
 # 注意：Hyperf 只从 config/autoload/logger.php 读取 logger 配置，仅 publish 不会自动生效。
 # 若要自定义 handler，需把发布文件里的 'api-scheduling' 项合并进 config/autoload/logger.php 的 channels 数组；
 # 零配置场景下无需发布——ConfigProvider 的兜底绑定会自动创建带 handler 的 channel。
@@ -365,3 +329,24 @@ vendor/bin/phpunit --testsuite Integration
 ## 9. 明确不做
 
 反向代理 / Sidecar / 独立网关；工作流编排；定时调用（由业务方自行实现）；多租户运行时上下文传播（仅预留列）；声明式注解绑定 endpoint；强制 JSON Schema；HMAC 签名实现；AES 加密凭据；自动清理过期调用记录（由业务方定时任务负责）。
+
+## 10. 发布与维护（包维护者）
+
+包在 Packagist 的地址：https://packagist.org/packages/ax-unityguard/api-scheduling ，源码：https://github.com/WangBoys/API-Scheduling 。
+
+**发版流程**：
+
+1. 在 `main` 分支改好代码 → 打语义化 tag（带 `v` 前缀，如 `v1.0.3`）并推送到 GitHub：`git tag -a v1.0.3 -m '...' && git push origin v1.0.3`。
+2. Packagist 自动感知：若已配好 webhook（见下），tag 推送后几分钟内新版本即出现在 Packagist；否则最长约每周爬取一次。也可手动触发：在 Packagist 包页面点 "Update" 或调 API `POST https://packagist.org/api/update-package?username=<user>&apiToken=<token>`（body：`{"repository":{"url":"https://github.com/WangBoys/API-Scheduling"}}`）。
+3. 宿主执行 `composer update ax-unityguard/api-scheduling` 升级。
+
+**配置 GitHub webhook（一次即可，之后自动同步 tag）**：
+
+- Packagist 用 GitHub 账号登录后会自动装 GitHub App；若没自动同步，到 GitHub 仓库 `Settings → Webhooks → Add webhook` 添加：
+  - Payload URL：`https://packagist.org/api/github?username=<你的 Packagist 用户名>`
+  - Content type：`application/json`
+  - Secret：填 Packagist 个人页显示的 API Token
+  - 事件：勾选 `Push`（或 `Let me select` → `Pushes`）
+- 也可在 Packagist 包页面 "Auto-update" 相关提示里按指引一键启用。
+
+**注意**：composer.json 里**不要写 `version` 字段**，Packagist 用 git tag 推断版本；`minimum-stability: dev` + `prefer-stable: true` 保证默认解析到稳定 tag。

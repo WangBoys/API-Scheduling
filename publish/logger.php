@@ -11,7 +11,7 @@ declare(strict_types=1);
  *
  * 只有当你需要自定义 handler（例如写独立的 api-scheduling.log 文件、改级别或格式）时，
  * 才执行：
- *     php bin/hyperf.php vendor:publish ax/api-scheduling --id=api-scheduling-logger
+ *     php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling --id=api-scheduling-logger
  * 然后把下面 'api-scheduling' 这一项合并进 config/autoload/logger.php 的 channels 数组
  * （Hyperf 的 logger 配置从 config/autoload/logger.php 读取，仅 publish 不会自动生效）：
  *     'channels' => [

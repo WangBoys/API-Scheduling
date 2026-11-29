@@ -1,5 +1,5 @@
 {
-    "name": "ax/api-scheduling",
+    "name": "ax-unityguard/api-scheduling",
     "description": "API registration, management and outbound-call middleware for Hyperf services (not a reverse proxy).",
     "type": "library",
     "license": "MIT",

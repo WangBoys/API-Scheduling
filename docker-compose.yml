@@ -1,6 +1,6 @@
 version: '3.8'
 
-# Integration-test dependencies for ax/api-scheduling.
+# Integration-test dependencies for ax-unityguard/api-scheduling.
 #   docker compose up -d
 #   composer install && vendor/bin/phpunit --testsuite Integration
 services:
