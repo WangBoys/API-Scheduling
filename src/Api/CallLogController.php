@@ -18,7 +18,10 @@ use Hyperf\HttpServer\Contract\RequestInterface;
  */
 class CallLogController extends BaseController
 {
-    /** @Inject */
+    /**
+     * @Inject
+     * @var RequestInterface
+     */
     protected $request;
 
     /** @RequestMapping(path="", method="get") */

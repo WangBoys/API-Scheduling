@@ -19,7 +19,10 @@ use Hyperf\HttpServer\Contract\RequestInterface;
  */
 class EndpointController extends BaseController
 {
-    /** @Inject */
+    /**
+     * @Inject
+     * @var RequestInterface
+     */
     protected $request;
 
     /** @var RegistryInterface */
