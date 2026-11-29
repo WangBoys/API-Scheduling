@@ -17,7 +17,10 @@ use Throwable;
  */
 abstract class BaseController
 {
-    /** @Inject */
+    /**
+     * @Inject
+     * @var ResponseInterface
+     */
     protected $response;
 
     /**

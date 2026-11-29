@@ -20,7 +20,10 @@ use Hyperf\HttpServer\Contract\RequestInterface;
  */
 class TaskController extends BaseController
 {
-    /** @Inject */
+    /**
+     * @Inject
+     * @var RequestInterface
+     */
     protected $request;
 
     /** @var TaskRepository */
