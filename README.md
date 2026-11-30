@@ -4,6 +4,8 @@
 
 宿主环境：PHP 7.4 + Hyperf 2.2。设计依据见 [DESIGN.md](DESIGN.md)。
 
+> **踩坑库**：本项目所有已发生问题的根因与防复发检查记录在 [`../docs/pitfalls.md`](../docs/pitfalls.md)（编号 P-0NN），硬性约定见 [`../docs/conventions.md`](../docs/conventions.md)。改动本包前请先读这两份；修完任何问题必须按 [`../docs/README.md`](../docs/README.md) 的工作流入库并写 IMA 记忆。
+
 ## 1. 安装
 
 包已发布到 **Packagist**（公网公开仓库：https://github.com/WangBoys/API-Scheduling）。Packagist 是 Composer 的默认仓库，宿主**零额外配置**：无需 `repositories`、无需 git、无需 SSH key / PAT、无需 `secure-http` 开关。安装默认走 dist zip 下载，构建容器里没有 git 也能装上。
@@ -29,18 +31,23 @@ composer require ax-unityguard/api-scheduling:^1.0
 - **升级**：库发新 tag 后宿主只需 `composer update ax-unityguard/api-scheduling`，composer.json 不用改。若装后没拿到最新版本，检查 Packagist 是否已同步到新 tag（发布与 webhook 见第 10 节）。
 - **版本约束**：`^1.0` = `>=1.0.0 <2.0.0`，覆盖整个 1.x；`composer install` 只按 `composer.lock` 安装，要升级必须先 `composer update`。
 
-初始化数据库（发布建表 SQL；日志 channel 配置为可选发布）：
+初始化数据库（发布建表 SQL；日志 group 配置为可选发布）：
 
 ```bash
 php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling
 # 默认发布：migrations/api_scheduling_create_tables.sql —— 建表 SQL，执行迁移
-# 可选发布（id=api-scheduling-logger）：config/api_scheduling_logger.php —— 自定义日志 channel
+# 可选发布（id=api-scheduling-logger）：config/api_scheduling_logger.php —— 自定义日志 group
 
 # 只发布某一项时：
 php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling --id=api-scheduling-logger
 # 注意：Hyperf 只从 config/autoload/logger.php 读取 logger 配置，仅 publish 不会自动生效。
-# 若要自定义 handler，需把发布文件里的 'api-scheduling' 项合并进 config/autoload/logger.php 的 channels 数组；
-# 零配置场景下无需发布——ConfigProvider 的兜底绑定会自动创建带 handler 的 channel。
+# 若要自定义 handler，需把发布文件里的 'api-scheduling' 项合并进 config/autoload/logger.php 的顶层数组
+# （Hyperf 2.2 的 logger 配置是「顶层键 = group 名」的扁平结构，没有 channels 层）：
+#     return [
+#         'api-scheduling' => (require BASE_PATH . '/config/api_scheduling_logger.php')['api-scheduling'],
+#         'default' => [ /* 宿主原有的 default group */ ],
+#     ];
+# 零配置场景下无需发布——ConfigProvider 的兜底绑定会自动创建带 handler 的 group。
 ```
 
 管理 API 路由由注解自动注册，外层**无需**改 `config/routes.php`，见 3.1。
@@ -135,7 +142,7 @@ php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling --id=api-scheduli
 |---|---|
 | Hyperf DI | 通过 `ConfigProvider` 绑定接口（`ApiClientInterface`、`RegistryInterface`、`TaskDispatcherInterface`、`ConcurrencyLimiterInterface` 等）；如需替换实现（如接入真实 Metrics/Auth），在宿主 `dependencies` 中覆盖同名接口绑定 |
 | 注解扫描 | `src/Api` 的 `@Controller`/`@RequestMapping` 与 `src/Task` 的 `@Consumer` 均在 `ConfigProvider` 的 `annotations.scan.paths` 中，宿主须启用 Hyperf 注解扫描（标准骨架默认开启）。管理 API 路由随组件自动注册（见 3.1） |
-| Logger | **组件自给自足，默认无需宿主配置**：`ConfigProvider` 为 `LoggerInterface` 提供兜底绑定，创建 `api-scheduling` channel（输出到 `php://stdout`，带 handler），日志上下文统一带 `component=api-scheduling`。宿主若已绑定 `LoggerInterface`（`config/autoload/dependencies.php` 同名绑定优先于包绑定）或已配置 `logger.api-scheduling` channel，则**以宿主为准**；需要自定义 handler（如写独立文件）时可发布 `api-scheduling-logger` 配置并合并进 `config/autoload/logger.php`（见第 1 节） |
+| Logger | **组件自给自足，默认无需宿主配置**：`ConfigProvider` 为 `LoggerInterface` 提供兜底绑定，创建 `api-scheduling` group（输出到 `php://stdout`，带 handler），日志上下文统一带 `component=api-scheduling`。宿主若已绑定 `LoggerInterface`（`config/autoload/dependencies.php` 同名绑定优先于包绑定）或已配置 `logger.api-scheduling` group，则**以宿主为准**；需要自定义 handler（如写独立文件）时可发布 `api-scheduling-logger` 配置并合并进 `config/autoload/logger.php`（见第 1 节）。日志调用永不抛异常：容器内无可用 logger 或宿主 logger 配置非法时静默降级为 `NullLogger` |
 | Metrics | `MetricsInterface` 默认绑定 `NullMetrics`（不上报）；可替换为宿主实现接收 `outbound.success` / `outbound.failure` / `outbound.duration_ms` |
 | 协程 HTTP | 出站与 OAuth2 token 请求均用 `Hyperf\Guzzle\ClientFactory` 协程客户端（生产依赖已内置）；等待一律 `Coroutine::sleep`，需在 Swoole 协程环境运行 |
 | 延迟队列声明 | `DelayQueueSetup::ensureDeclared()` 在首次投递延迟/死信消息时自动调用（幂等），外层无需手动 setup；只有主 exchange 由 `@Consumer` 启动时声明 |
@@ -191,6 +198,8 @@ php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling --id=api-scheduli
 
 所有写操作写 `api_scheduling_audit_log` 审计日志（`operator` 字段预留，当前为空，需宿主注入操作人）；写库后同步清理 Redis 配置缓存，调用开始时取配置快照，在途调用不受配置变更影响。
 
+> **布尔字段怎么传**：`enabled`、`log_body`、`schema_validation` 接受真布尔、`1/0`、`"1"/"0"`、`"true"/"false"`、`"on"/"off"`、`"yes"/"no"`，无法识别时回落到默认值（不报错）。**不要**依赖 PHP 的隐式转换：`"false"` 在 PHP 里是真值，早期版本会因此把"禁用"变成"启用"，现已由 `Common\BooleanValue` 统一解析。
+
 ### 3.1 控制器与路由（外层项目须知）
 
 - **路由方式**：四个管理控制器（`ProviderController` / `EndpointController` / `CallLogController` / `TaskController`）用 Hyperf 注解 `@Controller(prefix="/api-scheduling/…")` + `@RequestMapping` 注册，共 17 条路由，随组件自动扫描注册。**外层无需修改 `config/routes.php`，无需引入任何路由表文件**。
@@ -211,6 +220,48 @@ php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling --id=api-scheduli
   3. 在 Swoole 协程环境运行，出站 HTTP 与等待均依赖协程（见 2.4）。
   4. 日志、Metrics 等均已库内自给自足（见 2.4），**无需**外层绑定或配置；若外层已配置，则以外部为准。
 
+> **升级/改动后必须清注解缓存**：Hyperf 会把注解扫描结果缓存到宿主 `runtime/container/scan.cache`（`config/autoload/annotations.php` 里 `scan_cacheable` 为 `true` 时生效）。该缓存存在时扫描器**直接反序列化、不再重新扫描**，所以升级组件或改了注解后，不删缓存就会出现"代码是新的、路由还是旧的"。标准操作：
+>
+> ```bash
+> rm -rf runtime/container && php bin/hyperf.php start
+> php bin/hyperf.php describe:routes | grep api-scheduling   # 核对 17 条路由与 HTTP 方法
+> ```
+>
+> 若升级后出现 `Cannot register two routes ...`、路由 404、或注解 `was never imported`，先清缓存再排查代码。
+
+#### 3.1.1 注解书写规范（踩坑记录，宿主扩展本组件时必读）
+
+Hyperf 的注解在 PHP 7.4 下是 **docblock 注释 + Doctrine 注解解析**，不是 PHP 8 的 `#[Attribute]`。因此注释里的任何 `@Xxx` 都会被解析器当作注解处理，写错会直接让注解扫描阶段抛异常、整个路由注册失败。三条硬规则：
+
+1. **`@RequestMapping` 的方法参数名是 `methods`（复数），不是 `method`**。
+   Hyperf 2.2 的 `Hyperf\HttpServer\Annotation\RequestMapping` 只有 `methods` 属性（继承自 `Mapping`）。写成 `method="get"` 不会报错，但会被 `AbstractAnnotation::__construct()` **静默忽略**，路由回退成默认的 `methods = ['GET', 'POST']`。后果是同一路径的 GET 与 POST 两个方法都注册 `GET+POST`，触发
+   `Cannot register two routes matching "/api-scheduling/providers" for method "GET"`，且 `PUT`/`DELETE` 路由完全不存在。正确写法：
+
+   ```php
+   /** @RequestMapping(path="", methods="get") */
+   /** @RequestMapping(path="", methods="post") */
+   /** @RequestMapping(path="/{id}", methods="put") */
+   /** @RequestMapping(path="/{id}", methods="delete") */
+   ```
+
+2. **`@Inject` 必须同时写 `@var` 声明目标类型**。
+   `Inject::collectProperty()` 先读 PHP 属性类型声明，没有则回退到 `PhpDocReader` 解析 `@var`；两者都拿不到就抛
+   `The @Inject value is invalid for {Class}->{property}`（`required=true` 时中断整个注解扫描）。PHP 7.4 属性通常无类型声明，所以 `@var` 是必需的：
+
+   ```php
+   /**
+    * @Inject
+    * @var RequestInterface
+    */
+   protected $request;
+   ```
+
+3. **不要在任何注释里写未 import 的 `@注解名`**。
+   Doctrine 解析 docblock 时，遇到形如 `@Producer` 的名字会当作注解类去解析，若该文件没有 `use` 对应类，直接抛
+   `The annotation "@Producer" in class ... was never imported`，同样中断扫描。若只是想在注释里描述某个注解，用反引号或去掉 `@`（例如写 `Hyperf 的 producer 注解`、`` `Producer` ``），不要写裸 `@Producer`。
+
+> 这三类问题都属于"语法合法但运行期静默失效或抛异常"，`php -l` 查不出来，只能靠注解解析阶段暴露。宿主若要扩展本组件的控制器，请遵循以上规则；升级组件后若出现 `Cannot register two routes ...` 或 `annotation ... was never imported`，优先检查这三点。
+
 ## 4. SDK 使用（宿主业务代码）
 
 注入 `ApiClientInterface`，按注册名调用：
@@ -220,7 +271,10 @@ use AX\ApiScheduling\Client\ApiClientInterface;
 
 class OrderService
 {
-    /** @Inject */
+    /**
+     * @Inject
+     * @var ApiClientInterface
+     */
     private $apiClient;
 
     public function create()
@@ -282,7 +336,7 @@ $taskId = $this->apiClient->enqueue('payment/createOrder', $envelope, [
   > - 无需鉴权的供应商：当前无 `none` 策略，仍需提供上述一种有效 `type` 与凭据值，否则调用会失败——这是当前版本的限制。
 - 调用开始取配置快照，执行期间配置变更不影响在途调用。
 - 等待一律用 `Coroutine::sleep`，不阻塞 Swoole worker。
-- 标准错误码：`1001` 配置不存在、`1002` 配置非法、`2001` 参数校验、`3001/3002` 鉴权/取 token、`4001` 限流、`4002` 并发上限、`4003` 熔断打开、`5001` 网络、`5002` 超时、`5003` 5xx、`5004` 4xx、`5005` 坏响应、`5006` 重试耗尽、`6001~6004` 任务类、`9999` 内部错误。供应商原始异常不会外泄。
+- 标准错误码：`1001` 配置不存在、`1002` 配置非法、`2001` 参数校验、`3001/3002` 鉴权/取 token、`4001` 限流、`4002` 并发上限、`4003` 熔断打开、`5001` 网络、`5002` 超时、`5003` 5xx、`5004` 4xx、`5005` 坏响应、`5006` 重试耗尽、`6001~6004` 任务类、`7001` 记录不存在（调用记录查询）、`9999` 内部错误。供应商原始异常不会外泄。
 
 ## 6. 策略项（policies，provider 与 endpoint 同名项 endpoint 优先）
 

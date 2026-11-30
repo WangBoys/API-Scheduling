@@ -7,7 +7,6 @@ namespace AX\ApiScheduling\Task;
 use AX\ApiScheduling\Client\CallContext;
 use AX\ApiScheduling\Client\OutboundPipeline;
 use AX\ApiScheduling\Common\Log;
-use AX\ApiScheduling\Common\Result;
 use AX\ApiScheduling\Constants;
 use AX\ApiScheduling\Registry\RegistryInterface;
 

@@ -36,14 +36,18 @@ class ConfigProvider
                 TaskDispatcherInterface::class => RabbitTaskDispatcher::class,
                 ConcurrencyLimiterInterface::class => ConcurrencyLimiter::class,
                 MetricsInterface::class => NullMetrics::class,
-                // 日志兜底：宿主未绑定 LoggerInterface 时，库内自建 api-scheduling channel。
+                // 日志兜底：宿主未绑定 LoggerInterface 时，库内自建 api-scheduling group。
                 // Hyperf 中宿主 config/autoload/dependencies.php 的同名绑定优先于此处的包绑定，
                 // 因此宿主一旦绑定 LoggerInterface，下面的闭包不会被使用，完全以宿主为准。
+                //
+                // 注意 Hyperf 2.2 的 LoggerFactory::make($name, $group) 读的是 logger[$group]，
+                // group 缺省恒为 'default'；因此必须显式传 group，否则这里 set 的
+                // logger.api-scheduling 永远不会被读取。
                 LoggerInterface::class => static function ($container) {
                     /** @var ConfigInterface $config */
                     $config = $container->get(ConfigInterface::class);
                     $channel = Constants::LOG_CHANNEL;
-                    // 宿主若已配置 api-scheduling channel，则完全以宿主配置为准。
+                    // 宿主若已配置 api-scheduling group（顶层 group 键），则完全以宿主配置为准。
                     if (!$config->has('logger.' . $channel)) {
                         $config->set('logger.' . $channel, [
                             'handler' => [
@@ -64,7 +68,9 @@ class ConfigProvider
                             ],
                         ]);
                     }
-                    return $container->get(LoggerFactory::class)->get($channel);
+                    // name = group = api-scheduling：Hyperf 2.2 的 group 缺省是 'default'，
+                    // 必须显式传第二个参数，否则读不到上面设置的 logger.api-scheduling。
+                    return $container->get(LoggerFactory::class)->get($channel, $channel);
                 },
             ],
             'annotations' => [
@@ -80,13 +86,15 @@ class ConfigProvider
                     'id' => 'api-scheduling-migrations',
                     'description' => 'SQL migrations for api-scheduling middleware',
                     'source' => dirname(__DIR__) . '/migrations/create_tables.sql',
-                    'target' => BASE_PATH . '/migrations/api_scheduling_create_tables.sql',
+                    // 字段名必须是 destination：Hyperf\Devtool\VendorPublishCommand::copy()
+                    // 只认 id/source/destination，写成 target 会被静默跳过（不复制也不报错）。
+                    'destination' => BASE_PATH . '/migrations/api_scheduling_create_tables.sql',
                 ],
                 [
                     'id' => 'api-scheduling-logger',
-                    'description' => 'Optional logger channel config for api-scheduling (customize handler)',
+                    'description' => 'Optional logger group config for api-scheduling (customize handler)',
                     'source' => dirname(__DIR__) . '/publish/logger.php',
-                    'target' => BASE_PATH . '/config/api_scheduling_logger.php',
+                    'destination' => BASE_PATH . '/config/api_scheduling_logger.php',
                 ],
             ],
         ];

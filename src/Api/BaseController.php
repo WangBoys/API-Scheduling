@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AX\ApiScheduling\Api;
 
 use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\BooleanValue;
 use AX\ApiScheduling\Common\ErrorCode;
 use Hyperf\Di\Annotation\Inject;
 use Hyperf\HttpServer\Contract\ResponseInterface;
@@ -69,5 +70,19 @@ abstract class BaseController
         /** @var ResponseInterface $response */
         $response = $this->response;
         return $response->json($payload);
+    }
+
+    /**
+     * Parses a boolean request field without PHP's cast trap.
+     *
+     * `(bool) 'false'` is true, so a form-encoded or string JSON value would
+     * silently enable something the caller asked to disable. See
+     * Common\BooleanValue for the accepted spellings.
+     *
+     * @param mixed $value
+     */
+    protected function toBool($value, bool $default): bool
+    {
+        return BooleanValue::parse($value, $default);
     }
 }

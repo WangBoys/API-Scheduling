@@ -37,7 +37,7 @@ class ProviderController extends BaseController
         $this->audit = $audit;
     }
 
-    /** @RequestMapping(path="", method="get") */
+    /** @RequestMapping(path="", methods="get") */
     public function index()
     {
         return $this->guard(function () {
@@ -48,7 +48,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", method="get") */
+    /** @RequestMapping(path="/{id}", methods="get") */
     public function show(int $id)
     {
         return $this->guard(function () use ($id) {
@@ -60,7 +60,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="", method="post") */
+    /** @RequestMapping(path="", methods="post") */
     public function store()
     {
         return $this->guard(function () {
@@ -71,7 +71,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", method="put") */
+    /** @RequestMapping(path="/{id}", methods="put") */
     public function update(int $id)
     {
         return $this->guard(function () use ($id) {
@@ -84,11 +84,11 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}/enabled", method="put") */
+    /** @RequestMapping(path="/{id}/enabled", methods="put") */
     public function setEnabled(int $id)
     {
         return $this->guard(function () use ($id) {
-            $enabled = (bool) $this->request->input('enabled', true);
+            $enabled = $this->toBool($this->request->input('enabled', null), true);
             $ok = $this->registry->setProviderEnabled($id, $enabled);
             if (!$ok) {
                 throw ApiException::validation('provider not found', ['id' => $id]);
@@ -98,7 +98,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", method="delete") */
+    /** @RequestMapping(path="/{id}", methods="delete") */
     public function destroy(int $id)
     {
         return $this->guard(function () use ($id) {

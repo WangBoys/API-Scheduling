@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AX\ApiScheduling\Registry;
 
 use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\BooleanValue;
 use AX\ApiScheduling\Common\ErrorCode;
 use AX\ApiScheduling\Constants;
 use AX\ApiScheduling\Registry\Cache\ConfigCache;
@@ -140,7 +141,7 @@ class Registry implements RegistryInterface
             'credentials' => json_encode($data['credentials'] ?? [], JSON_UNESCAPED_UNICODE),
             'policies' => json_encode($data['policies'] ?? [], JSON_UNESCAPED_UNICODE),
             'default_headers' => json_encode($data['default_headers'] ?? [], JSON_UNESCAPED_UNICODE),
-            'enabled' => (int) ($data['enabled'] ?? 1),
+            'enabled' => $this->toFlag($data['enabled'] ?? null, 1),
             'tenant_id' => Constants::DEFAULT_TENANT_ID,
         ];
         if ($payload['name'] === '' || $payload['base_url'] === '') {
@@ -169,10 +170,10 @@ class Registry implements RegistryInterface
             'method' => strtoupper((string) ($data['method'] ?? 'GET')),
             'path' => (string) ($data['path'] ?? '/'),
             'policies' => json_encode($data['policies'] ?? [], JSON_UNESCAPED_UNICODE),
-            'log_body' => (int) ($data['log_body'] ?? 0),
-            'schema_validation' => (int) ($data['schema_validation'] ?? 0),
+            'log_body' => $this->toFlag($data['log_body'] ?? null, 0),
+            'schema_validation' => $this->toFlag($data['schema_validation'] ?? null, 0),
             'schema' => $data['schema'] ?? null,
-            'enabled' => (int) ($data['enabled'] ?? 1),
+            'enabled' => $this->toFlag($data['enabled'] ?? null, 1),
             'tenant_id' => Constants::DEFAULT_TENANT_ID,
         ];
         if ($payload['provider_id'] <= 0 || $payload['name'] === '' || $payload['path'] === '') {
@@ -273,5 +274,18 @@ class Registry implements RegistryInterface
         if ($provider) {
             $this->cache->delete(md5($provider['name'] . '/' . $endpoint['name']));
         }
+    }
+
+    /**
+     * Normalizes a request-supplied boolean flag into the DB's 0/1 integer.
+     *
+     * See Common\BooleanValue: `(bool) 'false'` is true, so casting is not
+     * safe for values that may arrive as strings from a form or string JSON.
+     *
+     * @param mixed $value
+     */
+    private function toFlag($value, int $default): int
+    {
+        return BooleanValue::toFlag($value, $default);
     }
 }

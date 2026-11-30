@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AX\ApiScheduling\Task;
 
 use AX\ApiScheduling\Common\ApiException;
-use AX\ApiScheduling\Common\ErrorCode;
 use AX\ApiScheduling\Constants;
 use Hyperf\DbConnection\Db;
 
@@ -141,7 +140,7 @@ class TaskRepository
         return $updated === 1;
     }
 
-    /** @return array<int,array> */
+    /** @return array{total: int, items: array<int, array>} */
     public function list(array $filters, int $page, int $pageSize): array
     {
         $query = Db::table('api_scheduling_task');

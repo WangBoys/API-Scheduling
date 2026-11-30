@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AX\ApiScheduling\Common;
 
+use AX\ApiScheduling\Constants;
 use Hyperf\DbConnection\Db;
 use Throwable;
 
