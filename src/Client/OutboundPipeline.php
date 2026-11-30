@@ -7,8 +7,8 @@ namespace AX\ApiScheduling\Client;
 use AX\ApiScheduling\Client\Auth\AuthContext;
 use AX\ApiScheduling\Client\Auth\AuthManager;
 use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\BooleanValue;
 use AX\ApiScheduling\Common\ErrorCode;
-use AX\ApiScheduling\Common\Log;
 use AX\ApiScheduling\Common\MetricsInterface;
 use AX\ApiScheduling\Common\Result;
 use AX\ApiScheduling\Common\Trace;
@@ -216,7 +216,8 @@ class OutboundPipeline
             'request_summary' => $this->logger->requestSummary(
                 $snapshot->toArray(),
                 $context->envelope,
-                (bool) $snapshot->policy('log_body', $snapshot->endpoint->logBody)
+                // 策略可能来自页面填的字符串（"false"），(bool) 强转会变成 true（P-018）。
+                BooleanValue::parse($snapshot->policy('log_body', $snapshot->endpoint->logBody), false)
             ),
             'response_summary' => $responseBody === null ? '' : $this->logger->responseSummary($responseBody),
             'success' => $success,

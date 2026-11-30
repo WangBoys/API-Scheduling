@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AX\ApiScheduling\Client;
 
 use AX\ApiScheduling\Common\ApiException;
+use AX\ApiScheduling\Common\BooleanValue;
 use AX\ApiScheduling\Common\ErrorCode;
 use AX\ApiScheduling\Common\Result;
 use AX\ApiScheduling\Common\Trace;
@@ -51,7 +52,9 @@ class ApiClient implements ApiClientInterface
         $context = new CallContext(
             $snapshot,
             (string) ($options['trace_id'] ?? Trace::newId()),
-            (bool) ($options['interactive'] ?? true),
+            // 走 BooleanValue 而不是 (bool)：宿主可能从配置/环境变量传入 "false"，
+            // 而 (bool) 'false' 是 true，会静默把异步调用当成交互式调用（P-018）。
+            BooleanValue::parse($options['interactive'] ?? null, true),
             $envelope,
             null
         );

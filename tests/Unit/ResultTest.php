@@ -35,4 +35,20 @@ class ResultTest extends TestCase
         $this->assertSame(ErrorCode::VALIDATION_FAILED, $r->getCode());
         $this->assertSame(['field' => 'x'], $r->getMeta());
     }
+
+    /**
+     * 回归守卫（P-016）：Result 的属性全是 private，若不 implements
+     * JsonSerializable，json_encode() 会静默输出 "{}"，页面拿到的字段全丢。
+     */
+    public function testJsonEncodeUsesEnvelopeNotEmptyObject(): void
+    {
+        $json = json_encode(Result::ok(['id' => 7], 'trace-9'));
+        $this->assertNotSame('{}', $json);
+        $decoded = json_decode((string) $json, true);
+        $this->assertIsArray($decoded);
+        $this->assertTrue($decoded['success']);
+        $this->assertSame(ErrorCode::OK, $decoded['code']);
+        $this->assertSame('trace-9', $decoded['trace_id']);
+        $this->assertSame(['id' => 7], $decoded['data']);
+    }
 }

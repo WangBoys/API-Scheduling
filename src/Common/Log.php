@@ -36,9 +36,15 @@ final class Log
             return self::$logger;
         }
         if (ApplicationContext::hasContainer()) {
-            $container = ApplicationContext::getContainer();
-            if ($container->has(LoggerInterface::class)) {
-                return $container->get(LoggerInterface::class);
+            try {
+                $container = ApplicationContext::getContainer();
+                if ($container->has(LoggerInterface::class)) {
+                    return $container->get(LoggerInterface::class);
+                }
+            } catch (\Throwable $e) {
+                // 日志永远不能反过来打断业务流程：容器里没有可用 logger、
+                // 或宿主 logger 配置非法（如 logger 配置缺少 group）时静默降级。
+                return new NullLogger();
             }
         }
         return new NullLogger();
@@ -46,22 +52,36 @@ final class Log
 
     public static function info(string $message, array $context = []): void
     {
-        self::logger()->info($message, self::normalize($context));
+        self::write('info', $message, $context);
     }
 
     public static function warning(string $message, array $context = []): void
     {
-        self::logger()->warning($message, self::normalize($context));
+        self::write('warning', $message, $context);
     }
 
     public static function error(string $message, array $context = []): void
     {
-        self::logger()->error($message, self::normalize($context));
+        self::write('error', $message, $context);
     }
 
     public static function debug(string $message, array $context = []): void
     {
-        self::logger()->debug($message, self::normalize($context));
+        self::write('debug', $message, $context);
+    }
+
+    /**
+     * Logging is a side channel: neither logger resolution nor the handler itself
+     * may ever break the caller. Everything is swallowed here on purpose.
+     */
+    private static function write(string $level, string $message, array $context): void
+    {
+        try {
+            self::logger()->{$level}($message, self::normalize($context));
+        } catch (\Throwable $e) {
+            // swallow: a failing handler (full disk, broken stream, bad config)
+            // must not surface as a business error.
+        }
     }
 
     private static function normalize(array $context): array

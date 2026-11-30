@@ -6,7 +6,12 @@ namespace AX\ApiScheduling;
 
 final class Constants
 {
-    public const VERSION = '1.0.0';
+    /**
+     * Version of the last released tag. Release-managed: bump it in the same
+     * commit that adds the release tag (see docs/checklists.md C-3), otherwise it
+     * silently drifts and any host reading it for debugging gets a wrong answer.
+     */
+    public const VERSION = '1.0.5';
 
     public const DEFAULT_TENANT_ID = 'default';
 
@@ -24,6 +29,9 @@ final class Constants
 
     public const EXCHANGE = 'third-api-scheduling.exchange';
 
+    // Naming convention for the main task queue. The queue name itself cannot be
+    // derived from this constant because Hyperf's consumer annotation requires a
+    // literal string (see TaskConsumer); it is kept as documentation/BC surface.
     public const QUEUE_PREFIX = 'third-api-scheduling.queue.';
 
     public const DLQ_QUEUE = 'third-api-scheduling.dlq';

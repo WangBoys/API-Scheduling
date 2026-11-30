@@ -24,7 +24,7 @@ class CallLogController extends BaseController
      */
     protected $request;
 
-    /** @RequestMapping(path="", method="get") */
+    /** @RequestMapping(path="", methods="get") */
     public function index()
     {
         return $this->guard(function () {
@@ -67,13 +67,14 @@ class CallLogController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", method="get") */
+    /** @RequestMapping(path="/{id}", methods="get") */
     public function show(int $id)
     {
         return $this->guard(function () use ($id) {
             $row = Db::table('api_scheduling_call_log')->where('id', $id)->first();
             if (!$row) {
-                return $this->fail(ErrorCode::TASK_NOT_FOUND, 'call log not found');
+                // 调用记录不是任务：用专属错误码，避免页面把 6002 当成"任务不存在"处理。
+                return $this->fail(ErrorCode::RECORD_NOT_FOUND, 'call log not found');
             }
             return $this->success((array) $row);
         });

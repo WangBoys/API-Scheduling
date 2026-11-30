@@ -10,11 +10,17 @@ use Hyperf\Amqp\ConnectionFactory;
 /**
  * Declares the DLX-based delay queues and their bindings.
  *
- * Hyperf 2.2's QueueBuilder has no setArguments() entry point, so queue
- * arguments (x-message-ttl / x-dead-letter-exchange / x-dead-letter-routing-key)
- * must be declared through php-amqplib directly. MainWorkerStartListener only
- * declares the exchange, never the queues or bindings, so this class fills that
- * gap for the delay topology.
+ * Queue arguments (x-message-ttl / x-dead-letter-exchange /
+ * x-dead-letter-routing-key) cannot be expressed through Hyperf's consumer
+ * annotation: ConsumerMessage::getQueueBuilder() only sets the queue name, and
+ * Hyperf\Amqp\Builder\QueueBuilder injects its own default arguments
+ * (x-ha-policy) that would clash with ours. So the delay topology is declared
+ * through php-amqplib directly. MainWorkerStartListener only declares the
+ * exchange, never the queues or bindings, so this class fills that gap.
+ *
+ * NOTE: never write annotation names prefixed with "@" inside a docblock
+ * unless the class is imported - Doctrine parses them and throws
+ * "was never imported" at scan time (see pitfalls P-003).
  */
 class DelayQueueSetup
 {
@@ -37,7 +43,8 @@ class DelayQueueSetup
         $connection = $this->factory->getConnection('default');
         $channel = $connection->getChannel();
         try {
-            // Idempotent: same parameters as the @Producer annotation declares.
+            // Idempotent: declaring an already-existing exchange/queue with the
+            // same arguments is a no-op, so repeated calls are safe.
             $channel->exchange_declare(Constants::EXCHANGE, 'topic', false, true, false);
 
             foreach (Constants::DELAY_LEVELS as $level) {

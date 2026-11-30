@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace AX\ApiScheduling\Tests\Unit;
 
 use AX\ApiScheduling\Client\HttpTransport;
-use AX\ApiScheduling\Common\ApiException;
-use AX\ApiScheduling\Common\ErrorCode;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;

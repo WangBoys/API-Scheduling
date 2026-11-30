@@ -42,7 +42,7 @@ class TaskController extends BaseController
         $this->audit = $audit;
     }
 
-    /** @RequestMapping(path="", method="get") */
+    /** @RequestMapping(path="", methods="get") */
     public function index()
     {
         return $this->guard(function () {
@@ -57,7 +57,7 @@ class TaskController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", method="get") */
+    /** @RequestMapping(path="/{id}", methods="get") */
     public function show(string $id)
     {
         return $this->guard(function () use ($id) {
@@ -69,7 +69,7 @@ class TaskController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}/retry", method="post") */
+    /** @RequestMapping(path="/{id}/retry", methods="post") */
     public function retry(string $id)
     {
         return $this->guard(function () use ($id) {

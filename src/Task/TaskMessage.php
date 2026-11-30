@@ -9,9 +9,17 @@ use Hyperf\Amqp\Message\ProducerMessage;
 
 /**
  * Lightweight wake-up message: DB is the source of truth, only the task id is
- * carried. No @Producer annotation on purpose — Producer::injectMessageProperty()
- * overrides manually set exchange/routingKey when an annotation is present;
- * without one, the dispatcher's explicit routing choices are preserved.
+ * carried.
+ *
+ * Intentionally NOT annotated with Hyperf's producer annotation:
+ * Producer::injectMessageProperty() would overwrite the exchange/routingKey set
+ * by the dispatcher, breaking per-delay-level routing. Keeping this class
+ * annotation-free preserves the dispatcher's explicit routing choices.
+ *
+ * NOTE: never write annotation names prefixed with "@" inside free-form
+ * comments. The Doctrine annotation reader parses docblocks, and an unimported
+ * annotation name would abort the scan with
+ * "The annotation ... was never imported".
  */
 class TaskMessage extends ProducerMessage
 {

@@ -42,6 +42,9 @@ final class ErrorCode
     public const TASK_STATE_CONFLICT = 6003;
     public const TASK_MAX_RETRY = 6004;
 
+    // query (management API reads)
+    public const RECORD_NOT_FOUND = 7001;
+
     // internal
     public const INTERNAL_ERROR = 9999;
 
@@ -71,6 +74,7 @@ final class ErrorCode
             self::TASK_NOT_FOUND => 'task not found',
             self::TASK_STATE_CONFLICT => 'task state conflict',
             self::TASK_MAX_RETRY => 'task max retry exceeded',
+            self::RECORD_NOT_FOUND => 'record not found',
             self::INTERNAL_ERROR => 'internal error',
         ];
     }

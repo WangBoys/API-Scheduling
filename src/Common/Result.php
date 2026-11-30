@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace AX\ApiScheduling\Common;
 
+use JsonSerializable;
+
 /**
  * Uniform result wrapper. All exceptions from a supplier are normalized; the
  * supplier's raw error is never thrown directly to the caller.
+ *
+ * Implements JsonSerializable on purpose: without it json_encode($result) would
+ * silently emit "{}" because every property is private, and jsonSerialize()
+ * would never be called.
  */
-final class Result
+final class Result implements JsonSerializable
 {
     /** @var bool */
     private $success;
