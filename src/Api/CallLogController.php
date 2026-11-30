@@ -67,7 +67,7 @@ class CallLogController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", methods="get") */
+    /** @RequestMapping(path="{id}", methods="get") */
     public function show(int $id)
     {
         return $this->guard(function () use ($id) {
