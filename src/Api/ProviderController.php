@@ -48,7 +48,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", methods="get") */
+    /** @RequestMapping(path="{id}", methods="get") */
     public function show(int $id)
     {
         return $this->guard(function () use ($id) {
@@ -71,7 +71,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", methods="put") */
+    /** @RequestMapping(path="{id}", methods="put") */
     public function update(int $id)
     {
         return $this->guard(function () use ($id) {
@@ -84,7 +84,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}/enabled", methods="put") */
+    /** @RequestMapping(path="{id}/enabled", methods="put") */
     public function setEnabled(int $id)
     {
         return $this->guard(function () use ($id) {
@@ -98,7 +98,7 @@ class ProviderController extends BaseController
         });
     }
 
-    /** @RequestMapping(path="/{id}", methods="delete") */
+    /** @RequestMapping(path="{id}", methods="delete") */
     public function destroy(int $id)
     {
         return $this->guard(function () use ($id) {

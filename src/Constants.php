@@ -11,7 +11,7 @@ final class Constants
      * commit that adds the release tag (see docs/checklists.md C-3), otherwise it
      * silently drifts and any host reading it for debugging gets a wrong answer.
      */
-    public const VERSION = '1.0.5';
+    public const VERSION = '1.0.6';
 
     public const DEFAULT_TENANT_ID = 'default';
 
