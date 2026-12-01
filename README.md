@@ -358,6 +358,8 @@ $taskId = $this->apiClient->enqueue('payment/createOrder', $envelope, [
 
 > 实现说明：限流为包内自实现的 Redis + Lua 令牌桶（不依赖 `hyperf/rate-limiter` 包）；OAuth2 token 请求复用 `Hyperf\Guzzle\ClientFactory` 协程客户端，与出站 HTTP 一致。
 
+> **管理后台不提供手写 JSON 的入口**：上表每一项在页面上都是一个开关或数字框；endpoint 页展示「继承供应商 / 默认 N」，只有改动过的键才会写进该 endpoint 的 `policies`（稀疏覆盖），点「还原」即删掉该键恢复继承。凭据按鉴权方式三选一（API Key / Bearer / OAuth2），请求头是键值行，请求体结构是「字段名 + 类型 + 必填」行编辑器。接口层仍接受 JSON 字符串或对象，便于脚本化调用。
+
 ## 7. RabbitMQ 使用补充
 
 复用宿主 Hyperf amqp 连接配置；独立 exchange `third-api-scheduling.exchange`，主队列前缀 `third-api-scheduling.queue.*`，死信队列 `third-api-scheduling.dlq`。任务耗尽重试后投死信，可在页面查询并手动重投。
