@@ -63,6 +63,24 @@ class ProviderConfig
     }
 
     /**
+     * DB row → API-facing array: decode every JSON column in one place.
+     *
+     * Callers used to decode only `credentials` and return `policies` /
+     * `default_headers` as raw JSON strings ("[]"), which broke the envelope
+     * contract for the management page. Adding a new JSON column must only
+     * be done here, never by patching individual call sites (P-022).
+     */
+    public static function toApiArray(array $row): array
+    {
+        $model = self::fromArray($row);
+        $api = $row;
+        $api['credentials'] = $model->credentials;
+        $api['policies'] = $model->policies;
+        $api['default_headers'] = $model->defaultHeaders;
+        return $api;
+    }
+
+    /**
      * @param mixed $value
      */
     private static function decodeArray($value): array

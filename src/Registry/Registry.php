@@ -80,10 +80,10 @@ class Registry implements RegistryInterface
             $query->where('name', 'like', '%' . $filters['keyword'] . '%');
         }
         $rows = $query->orderBy('id', 'desc')->get();
+        // P-022: decode all JSON columns in one place; patching call sites one by
+        // one let policies/default_headers leak to the API as raw "[]" strings.
         return array_map(static function ($row) {
-            $arr = (array) $row;
-            $arr['credentials'] = ProviderConfig::fromArray($arr)->credentials;
-            return $arr;
+            return ProviderConfig::toApiArray((array) $row);
         }, $rows->toArray());
     }
 
@@ -114,9 +114,7 @@ class Registry implements RegistryInterface
         if (!$row) {
             return null;
         }
-        $arr = (array) $row;
-        $arr['credentials'] = ProviderConfig::fromArray($arr)->credentials;
-        return $arr;
+        return ProviderConfig::toApiArray((array) $row);
     }
 
     public function findEndpoint(int $id): ?array
@@ -178,6 +176,15 @@ class Registry implements RegistryInterface
         ];
         if ($payload['provider_id'] <= 0 || $payload['name'] === '' || $payload['path'] === '') {
             throw new ApiException(ErrorCode::CONFIG_INVALID, 'provider_id, name and path are required');
+        }
+        // P-022: provider_id > 0 is not enough — an orphan endpoint resolves to
+        // nothing at call time and can never be reached. Reject it at write time.
+        $provider = Db::table('api_scheduling_provider')
+            ->where('id', $payload['provider_id'])
+            ->where('tenant_id', Constants::DEFAULT_TENANT_ID)
+            ->first();
+        if (!$provider) {
+            throw new ApiException(ErrorCode::CONFIG_INVALID, 'provider_id does not exist');
         }
         $id = (int) ($data['id'] ?? 0);
         if ($id > 0) {
