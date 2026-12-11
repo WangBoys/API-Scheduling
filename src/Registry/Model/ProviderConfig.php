@@ -28,6 +28,12 @@ class ProviderConfig
     /** @var array */
     public $defaultHeaders = [];
 
+    /** @var bool 是否启用鉴权 */
+    public $authEnabled = true;
+
+    /** @var bool 是否统一鉴权：true 时所有 endpoint 共用 provider.credentials */
+    public $authUnified = true;
+
     /** @var bool */
     public $enabled = true;
 
@@ -43,6 +49,8 @@ class ProviderConfig
         $model->credentials = self::decodeArray($row['credentials'] ?? []);
         $model->policies = self::decodeArray($row['policies'] ?? []);
         $model->defaultHeaders = self::decodeArray($row['default_headers'] ?? []);
+        $model->authEnabled = (int) ($row['auth_enabled'] ?? 1) === 1;
+        $model->authUnified = (int) ($row['auth_unified'] ?? 1) === 1;
         $model->enabled = (int) ($row['enabled'] ?? 1) === 1;
         $model->tenantId = (string) ($row['tenant_id'] ?? 'default');
         return $model;
@@ -57,6 +65,8 @@ class ProviderConfig
             'credentials' => $this->credentials,
             'policies' => $this->policies,
             'default_headers' => $this->defaultHeaders,
+            'auth_enabled' => $this->authEnabled ? 1 : 0,
+            'auth_unified' => $this->authUnified ? 1 : 0,
             'enabled' => $this->enabled ? 1 : 0,
             'tenant_id' => $this->tenantId,
         ];
@@ -77,6 +87,9 @@ class ProviderConfig
         $api['credentials'] = $model->credentials;
         $api['policies'] = $model->policies;
         $api['default_headers'] = $model->defaultHeaders;
+        // 新字段同样经模型出口，保证 API 层拿到规范化后的 0/1 而非原始字符串。
+        $api['auth_enabled'] = $model->authEnabled ? 1 : 0;
+        $api['auth_unified'] = $model->authUnified ? 1 : 0;
         return $api;
     }
 

@@ -98,10 +98,9 @@ class Registry implements RegistryInterface
             $query->where('enabled', (int) $filters['enabled']);
         }
         $rows = $query->orderBy('id', 'desc')->get();
+        // 与 provider 对称：DB JSON 列（policies/credentials）统一经 toApiArray decode（C-19）。
         return array_map(static function ($row) {
-            $arr = (array) $row;
-            $arr['policies'] = EndpointConfig::fromArray($arr)->policies;
-            return $arr;
+            return EndpointConfig::toApiArray((array) $row);
         }, $rows->toArray());
     }
 
@@ -126,9 +125,7 @@ class Registry implements RegistryInterface
         if (!$row) {
             return null;
         }
-        $arr = (array) $row;
-        $arr['policies'] = EndpointConfig::fromArray($arr)->policies;
-        return $arr;
+        return EndpointConfig::toApiArray((array) $row);
     }
 
     public function saveProvider(array $data): int
@@ -139,6 +136,9 @@ class Registry implements RegistryInterface
             'credentials' => json_encode($data['credentials'] ?? [], JSON_UNESCAPED_UNICODE),
             'policies' => json_encode($data['policies'] ?? [], JSON_UNESCAPED_UNICODE),
             'default_headers' => json_encode($data['default_headers'] ?? [], JSON_UNESCAPED_UNICODE),
+            // 布尔字段走 BooleanValue，禁止 (int)/(bool) 强转（P-018 / C-18）。
+            'auth_enabled' => $this->toFlag($data['auth_enabled'] ?? null, 1),
+            'auth_unified' => $this->toFlag($data['auth_unified'] ?? null, 1),
             'enabled' => $this->toFlag($data['enabled'] ?? null, 1),
             'tenant_id' => Constants::DEFAULT_TENANT_ID,
         ];
@@ -168,6 +168,8 @@ class Registry implements RegistryInterface
             'method' => strtoupper((string) ($data['method'] ?? 'GET')),
             'path' => (string) ($data['path'] ?? '/'),
             'policies' => json_encode($data['policies'] ?? [], JSON_UNESCAPED_UNICODE),
+            'auth_enabled' => $this->toFlag($data['auth_enabled'] ?? null, 1),
+            'credentials' => json_encode($data['credentials'] ?? [], JSON_UNESCAPED_UNICODE),
             'log_body' => $this->toFlag($data['log_body'] ?? null, 0),
             'schema_validation' => $this->toFlag($data['schema_validation'] ?? null, 0),
             'schema' => $data['schema'] ?? null,

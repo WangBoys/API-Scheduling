@@ -91,6 +91,19 @@ class ConfigProvider
                     'destination' => BASE_PATH . '/migrations/api_scheduling_create_tables.sql',
                 ],
                 [
+                    'id' => 'api-scheduling-migrations-call-log-endpoint-name',
+                    'description' => 'Alter migration: add endpoint_name to api_scheduling_call_log',
+                    'source' => dirname(__DIR__) . '/migrations/alter_call_log_endpoint_name.sql',
+                    // 字段名必须是 destination（P-014）：写成 target 会被静默跳过。
+                    'destination' => BASE_PATH . '/migrations/api_scheduling_alter_call_log_endpoint_name.sql',
+                ],
+                [
+                    'id' => 'api-scheduling-migrations-auth-ownership',
+                    'description' => 'Alter migration: add auth ownership columns to provider and endpoint',
+                    'source' => dirname(__DIR__) . '/migrations/alter_auth_columns.sql',
+                    'destination' => BASE_PATH . '/migrations/api_scheduling_alter_auth_columns.sql',
+                ],
+                [
                     'id' => 'api-scheduling-logger',
                     'description' => 'Optional logger group config for api-scheduling (customize handler)',
                     'source' => dirname(__DIR__) . '/publish/logger.php',

@@ -181,9 +181,13 @@ class OutboundPipeline
         }
         $options['headers']['X-Trace-Id'] = $traceId;
 
-        $authType = (string) ($snapshot->provider->credentials['type'] ?? 'api_key');
         $authContext = new AuthContext($snapshot, $context->envelope, $traceId);
-        $this->auth->apply($authType, $authContext, $options);
+        // 按鉴权归属决策树取有效凭据；空数组表示不带鉴权头，直接跳过 auth。
+        $credentials = $authContext->effectiveCredentials();
+        if ($credentials) {
+            $authType = (string) ($credentials['type'] ?? 'api_key');
+            $this->auth->apply($authType, $authContext, $options);
+        }
 
         return [
             '_method' => $snapshot->endpoint->method,
@@ -208,6 +212,8 @@ class OutboundPipeline
             'trace_id' => $traceId,
             'registration_name' => $snapshot->name,
             'provider_name' => $snapshot->provider->name,
+            // 调用记录按 provider/endpoint 拆分，endpoint_name 单独落库便于筛选与聚合。
+            'endpoint_name' => $snapshot->endpoint->name,
             'task_id' => $context->taskId,
             'status_code' => $status,
             'error_code' => $errorCode,

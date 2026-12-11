@@ -20,7 +20,8 @@ class HeaderAuth implements AuthInterface
 
     public function apply(AuthContext $context, array &$options): void
     {
-        $creds = $context->snapshot->provider->credentials;
+        // 凭据按归属决策树取有效凭据（统一=provider，非统一=endpoint 自有），不再固定读 provider。
+        $creds = $context->effectiveCredentials();
         $type = strtolower((string) ($creds['type'] ?? 'api_key'));
 
         $headerName = (string) ($creds['header'] ?? ($type === 'bearer' ? 'Authorization' : 'X-API-Key'));

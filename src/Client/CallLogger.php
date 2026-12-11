@@ -23,6 +23,7 @@ class CallLogger
                 'trace_id' => $record['trace_id'] ?? '',
                 'registration_name' => $record['registration_name'] ?? '',
                 'provider_name' => $record['provider_name'] ?? '',
+                'endpoint_name' => $record['endpoint_name'] ?? '',
                 'task_id' => isset($record['task_id']) ? (int) $record['task_id'] : null,
                 'tenant_id' => Constants::DEFAULT_TENANT_ID,
                 'status_code' => $record['status_code'] ?? 0,
