@@ -45,9 +45,15 @@ class CallLogController extends BaseController
             // 无 [] 时 parse_str 只保留最后一个值——实测 parse_str 该场景返回 'b'，
             // 所以不能只靠 input() 再包数组，那会静默丢掉除最后一项外的所有选中值（组内 OR 失效）。
             // 标准「带 [] 数组」（?provider_name[]=a&provider_name[]=b）input() 能拿到数组，
-            // 单值老调用方也能拿到标量。三种形态统一收敛：拿不到数组时，逐对解析原始 QUERY_STRING
+            // 单值老调用方也能拿到标量。三种形态统一收敛：拿不到数组时，逐对解析原始 query string
             // 取该字段的全部值（兼容有无 [] 两种写法），再退回 [$value]；最后统一 whereIn。
-            $rawQuery = (string) ($this->request->getServerParams()['QUERY_STRING'] ?? '');
+            // 取 query string 优先用 PSR-7 的 getUri()->getQuery()：Swoole/Hyperf 下 getServerParams()
+            // 的 key 是小写 query_string，大写 QUERY_STRING 恒 NULL（WSL 真机实测，P-048 同类坑），
+            // 所以只取大写会让逐对解析分支永远不进；保留两级小写/大写回落兼容非 Swoole 容器。
+            $serverParams = $this->request->getServerParams();
+            $rawQuery = $this->request->getUri()->getQuery() ?: (string) (
+                $serverParams['query_string'] ?? $serverParams['QUERY_STRING'] ?? ''
+            );
             foreach (['provider_name', 'endpoint_name'] as $field) {
                 $value = $this->request->input($field, null);
                 if ($value === null || $value === '') {
