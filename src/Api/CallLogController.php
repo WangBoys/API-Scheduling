@@ -40,14 +40,46 @@ class CallLogController extends BaseController
                     $query->where($field, $value);
                 }
             }
-            // 多选筛选：入参为重复 key 数组（如 ?provider_name=a&provider_name=b），用 whereIn。
-            // 非数组入参（单值）包成数组，兼容老调用方。
+            // 多选筛选：前端 client.js 的 qs() 用 URLSearchParams.append 发「无 [] 的重复 key」
+            // （?provider_name=a&provider_name=b）。Hyperf 的 input() 底层走 PHP query 解析，
+            // 无 [] 时 parse_str 只保留最后一个值——实测 parse_str 该场景返回 'b'，
+            // 所以不能只靠 input() 再包数组，那会静默丢掉除最后一项外的所有选中值（组内 OR 失效）。
+            // 标准「带 [] 数组」（?provider_name[]=a&provider_name[]=b）input() 能拿到数组，
+            // 单值老调用方也能拿到标量。三种形态统一收敛：拿不到数组时，逐对解析原始 QUERY_STRING
+            // 取该字段的全部值（兼容有无 [] 两种写法），再退回 [$value]；最后统一 whereIn。
+            $rawQuery = (string) ($this->request->getServerParams()['QUERY_STRING'] ?? '');
             foreach (['provider_name', 'endpoint_name'] as $field) {
                 $value = $this->request->input($field, null);
                 if ($value === null || $value === '') {
                     continue;
                 }
-                $values = is_array($value) ? array_values($value) : [$value];
+                if (is_array($value)) {
+                    // 带 [] 的标准数组：直接用 input() 结果。
+                    $values = array_values($value);
+                } else {
+                    // 标量：可能来自无 [] 重复 key（input 只给了最后一个值）。
+                    // 逐对解析原始 query string 取该字段的全部值，避免组内多选被吞。
+                    $values = [];
+                    if ($rawQuery !== '') {
+                        foreach (explode('&', $rawQuery) as $pair) {
+                            if ($pair === '') {
+                                continue;
+                            }
+                            [$key, $val] = array_pad(explode('=', $pair, 2), 2, '');
+                            $key = urldecode($key);
+                            if (substr($key, -2) === '[]') {
+                                $key = substr($key, 0, -2);
+                            }
+                            if ($key === $field) {
+                                $values[] = urldecode($val);
+                            }
+                        }
+                    }
+                    if (!$values) {
+                        // 单值老调用方兜底。
+                        $values = [$value];
+                    }
+                }
                 $values = array_values(array_filter($values, static function ($v) {
                     return $v !== null && $v !== '';
                 }));
