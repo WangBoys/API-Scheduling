@@ -60,6 +60,11 @@ final class Constants
 
     public const TASK_FAILED = 'failed';
 
+    // 异步任务 running 超时回收阈值（秒）：超过该时间仍为 running 的任务视为
+    // stale，由超时扫描重置为 pending 并重投。provider/endpoint 可在 policies
+    // 里用 task_stale_timeout_sec 覆盖，缺省取此默认值。
+    public const TASK_STALE_TIMEOUT_SEC = 1200;
+
     // idempotency scope
     public const SCOPE_PROVIDER = 'provider';
 

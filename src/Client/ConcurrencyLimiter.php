@@ -51,7 +51,7 @@ class ConcurrencyLimiter implements ConcurrencyLimiterInterface
 
     public function acquire(RegistrationSnapshot $snapshot, bool $interactive, float $timeoutSec): Lease
     {
-        $scope = $this->scopeKey($snapshot);
+        $scope = self::scopeKey($snapshot);
         $total = max(1, (int) $snapshot->policy('concurrency_total', 1));
         $reserved = max(0, min($total - 1, (int) $snapshot->policy('concurrency_reserved', 0)));
         $shared = $total - $reserved;
@@ -114,7 +114,13 @@ class ConcurrencyLimiter implements ConcurrencyLimiterInterface
         }
     }
 
-    private function scopeKey(RegistrationSnapshot $snapshot): string
+    /**
+     * 并发槽 scope：provider 默认，concurrency_scope=endpoint 时为 provider/endpoint。
+     *
+     * 提升为 public 供 TaskExecutionPool 复用同一口径（captain 确认 W-03 池隔离
+     * 维度必须与全局并发槽一致）；本方法无副作用，仅做快照到字符串的映射。
+     */
+    public static function scopeKey(RegistrationSnapshot $snapshot): string
     {
         $scope = (string) $snapshot->policy('concurrency_scope', Constants::SCOPE_PROVIDER);
         return $scope === Constants::SCOPE_ENDPOINT

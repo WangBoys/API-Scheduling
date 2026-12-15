@@ -104,6 +104,13 @@ class ConfigProvider
                     'destination' => BASE_PATH . '/migrations/api_scheduling_alter_auth_columns.sql',
                 ],
                 [
+                    'id' => 'api-scheduling-migrations-task-last-error-text',
+                    'description' => 'Alter migration: widen api_scheduling_task.last_error to TEXT',
+                    'source' => dirname(__DIR__) . '/migrations/alter_task_last_error_text.sql',
+                    // P-014：字段名必须是 destination，写 target 会被 vendor:publish 静默跳过。
+                    'destination' => BASE_PATH . '/migrations/api_scheduling_alter_task_last_error_text.sql',
+                ],
+                [
                     'id' => 'api-scheduling-logger',
                     'description' => 'Optional logger group config for api-scheduling (customize handler)',
                     'source' => dirname(__DIR__) . '/publish/logger.php',

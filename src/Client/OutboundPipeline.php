@@ -72,6 +72,8 @@ class OutboundPipeline
         $started = microtime(true);
         $lease = null;
         $lastError = null;
+        $lastResponseBody = null; // W-05：失败 Result 要带脱敏响应摘要供业务失败诊断
+        $lastStatus = 0;          // W-05：失败 Result 带上最后一次 HTTP 状态码
         $attempt = 0;
 
         try {
@@ -125,6 +127,8 @@ class OutboundPipeline
                     ]);
                 } catch (ApiException $e) {
                     $lastError = $e;
+                    $lastResponseBody = $responseBody; // 保留最后一次失败响应体（可能已被 parse）
+                    $lastStatus = $status;              // http_errors=false，status 在抛 4xx/5xx 前已赋值
                     $durationMs = (int) ((microtime(true) - $attemptStart) * 1000);
                     $this->logAttempt($context, $traceId, $attempt, $requestOptions, $status, $responseBody, false,
                         $e->getCode(), $durationMs);
@@ -142,11 +146,18 @@ class OutboundPipeline
 
             $code = $lastError ? $lastError->getCode() : ErrorCode::INTERNAL_ERROR;
             $message = $lastError ? $lastError->getMessage() : 'call failed';
-            $this->metrics->increment('outbound.failure', 1.0, ['provider' => $snapshot->provider->name, 'code' => (string) $code]);
-            return Result::fail($code, $message, $traceId, [
+            // W-05：失败 Result meta 注入脱敏响应摘要，业务失败落 last_error 时带上它。
+            // 只补诊断数据，不改 code/message，也不影响成功路径的 meta。
+            $failMeta = [
                 'attempt' => $attempt,
                 'registration' => $snapshot->name,
-            ]);
+                'status' => $lastStatus,
+            ];
+            if ($lastResponseBody !== null) {
+                $failMeta['response_summary'] = $this->logger->responseSummary($lastResponseBody);
+            }
+            $this->metrics->increment('outbound.failure', 1.0, ['provider' => $snapshot->provider->name, 'code' => (string) $code]);
+            return Result::fail($code, $message, $traceId, $failMeta);
         } catch (ApiException $e) {
             $this->logAttempt($context, $traceId, $attempt, [], 0, null, false, $e->getCode(),
                 (int) ((microtime(true) - $started) * 1000));

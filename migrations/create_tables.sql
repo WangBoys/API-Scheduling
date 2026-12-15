@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS `api_scheduling_task` (
   `retry_count` INT NOT NULL DEFAULT 0,
   `max_retry` INT NOT NULL DEFAULT 3,
   `next_execute_at` DATETIME NOT NULL COMMENT '下次可执行时间（失败退避）',
-  `last_error` VARCHAR(500) NULL DEFAULT NULL,
+  `last_error` TEXT NULL COMMENT '最近一次失败的详细原因（业务失败含 code/message/响应摘要）',
   `trace_id` VARCHAR(64) NOT NULL DEFAULT '',
   `created_at` DATETIME NOT NULL,
   `updated_at` DATETIME NOT NULL,
