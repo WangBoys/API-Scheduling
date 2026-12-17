@@ -26,7 +26,7 @@ composer require ax-unityguard/api-scheduling:^1.0
 
 关键说明：
 
-- **包通过 `extra.hyperf.config` 自动加载 `AX\ApiScheduling\ConfigProvider`**，完成接口绑定、注解扫描（`@Controller`/`@RequestMapping`/`@Inject`/`@Consumer`，见 2.4）与迁移发布；日志已改为组件私有 + WAL 旁路，不占用宿主全局 `LoggerInterface` 绑定、也不改写宿主 logger 配置（见 2.4）。**管理 API 路由用 `@Controller` 注解自动注册，外层无需改 `config/routes.php`（见 3.1）**。
+- **包通过 `extra.hyperf.config` 自动加载 `AX\ApiScheduling\ConfigProvider`**，完成接口绑定、注解扫描（`@Controller`/`@RequestMapping`/`@Inject`/`@Consumer`，见 2.4）与迁移发布；日志启动期经 `ConfigProvider` 声明式注入一个 `api-scheduling` group（RotatingFileHandler 按天轮转，路径 `/data/storage/{APP_NAME}/logs/api-scheduling/`），宿主零配置即生效，不占用全局 `LoggerInterface` 绑定、也不写宿主磁盘配置（见 2.4）。**管理 API 路由用 `@Controller` 注解自动注册，外层无需改 `config/routes.php`（见 3.1）**。
 - **命名空间是 `AX\ApiScheduling\`**，与 composer 包名解耦（包名改过但命名空间保持不变），业务代码 `use` 时用命名空间。
 - **升级**：库发新 tag 后宿主只需 `composer update ax-unityguard/api-scheduling`，composer.json 不用改。若装后没拿到最新版本，检查 Packagist 是否已同步到新 tag（发布与 webhook 见第 10 节）。
 - **版本约束**：`^1.0` = `>=1.0.0 <2.0.0`，覆盖整个 1.x；`composer install` 只按 `composer.lock` 安装，要升级必须先 `composer update`。
@@ -38,7 +38,7 @@ php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling
 # 发布 migrations/ 下的建表与 ALTER SQL，按顺序执行迁移
 ```
 
-日志**无需发布任何配置文件**：组件使用私有 logger + WAL 旁路写入，不占用宿主的全局 `LoggerInterface` 绑定，也不改写宿主的 `logger.*` 配置。需要定制时用组件私有键 `api_scheduling.logger`（见 2.4）；需要完全接管时调用 `Log::setLogger()` 注入自己的 PSR-3 实例。
+日志**无需发布任何配置文件**：组件启动期经 `ConfigProvider` 往内存配置声明一个 `api-scheduling` logger group（Monolog 自带 `RotatingFileHandler` 按天轮转、保留 30 天，路径 `/data/storage/{APP_NAME}/logs/api-scheduling/`），与宿主日志按 group 分目录的放法一致，宿主零配置即生效；不占用全局 `LoggerInterface` 绑定，也不写宿主的磁盘配置文件。宿主可在 `config/autoload/logger.php` 配同名 group 覆盖（配置会递归合并，同名标量宿主值优先）。私有键 `api_scheduling.logger` 仅用于非 Hyperf 兜底（见 2.4）；需要完全接管时调用 `Log::setLogger()` 注入自己的 PSR-3 实例。
 
 目标 handler 故障时，该条日志的**原始行**会转存到 `BASE_PATH/runtime/api-scheduling-log.dead.wal`（路径规则与主 WAL 一致，无 `BASE_PATH` 则用系统临时目录）。死信文件**不自动消费**，供运维查看/重放；主流位点照常推进，既不卡死也不丢这条。
 
@@ -134,7 +134,7 @@ php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling
 |---|---|
 | Hyperf DI | 通过 `ConfigProvider` 绑定接口（`ApiClientInterface`、`RegistryInterface`、`TaskDispatcherInterface`、`ConcurrencyLimiterInterface` 等）；如需替换实现（如接入真实 Metrics/Auth），在宿主 `dependencies` 中覆盖同名接口绑定 |
 | 注解扫描 | `src/Api` 的 `@Controller`/`@RequestMapping` 与 `src/Task` 的 `@Consumer` 均在 `ConfigProvider` 的 `annotations.scan.paths` 中，宿主须启用 Hyperf 注解扫描（标准骨架默认开启）。管理 API 路由随组件自动注册（见 3.1） |
-| Logger | **组件自给自足，不碰宿主容器与配置**：`ConfigProvider` 不再绑定全局 `LoggerInterface`，也不写 `logger.*`；日志实现收敛在 `Log` facade 内部。解析顺序：`setLogger()` 注入 → 组件私有 logger（只读私有键 `api_scheduling.logger`，缺失则用默认 stdout Monolog）→ `NullLogger`。写入是旁路：协程环境只往 `BASE_PATH/runtime/api-scheduling-log.wal` 追加一行 JSONL 就返回（`BASE_PATH` 不可用时回退系统临时目录），独立消费者协程 tail WAL 并写出到目标 logger；超过 `wal_max_bytes`（默认 100MB）轮转为 `.1`、保留最近 `wal_keep`（默认 3）份。**不丢与崩溃边界**：写目标 logger（或 handler 故障转死信）成功后才把位点覆写进 `.offset`，进程崩溃（kill -9 / 段错误）重启后从 `.offset` 续写，at-least-once 可能重复几条但绝不丢；机器断电丢未落盘部分（不加 fsync 以保证旁路零等待）。**handler 故障不丢**：目标 handler 抛异常时把该条**原始 JSONL 行**转存 `api-scheduling-log.dead.wal`（与主 WAL 同目录规则），主流位点照常推进；死信不自动消费（坏 handler 重放会死循环），供运维查看/重放。非协程环境（单测 / CLI）无主 WAL，降级为同步写，handler 失败同样转死信。所有记录带 `component=api-scheduling`，任何异常都不冒泡到业务 |
+| Logger | **宿主零配置即复用宿主日志风格**：`ConfigProvider` 启动期声明式往内存配置新增 `api-scheduling` group（不写宿主磁盘文件、不占全局 `LoggerInterface` 键）：Monolog 自带 `RotatingFileHandler` 按天轮转、`maxFiles=30`，文件名 `/data/storage/{APP_NAME}/logs/api-scheduling/{APP_NAME}-api-scheduling.log`，`LineFormatter(format=null, dateFormat='Y-m-d H:i:s', allowInlineLineBreaks=true, ignoreEmptyContextAndExtra=true)`，与宿主按 group 分目录 + 按天轮转的放法一致。写前只读取该 group 的 filename 递归建目录（0775），失败降级 stdout。宿主可在 `config/autoload/logger.php` 配同名 group 覆盖（配置递归合并，同名标量宿主值优先）。解析顺序：`setLogger()` 注入 → 容器有 `LoggerFactory` 时按 group 取（`get(name, group)` 两参数都传）→ 非 Hyperf 环境自建 stdout Monolog（私有键 `api_scheduling.logger` 仅用于此兜底，可覆盖 stream/channel/format）→ `NullLogger`。写入是旁路：协程环境只往 `BASE_PATH/runtime/api-scheduling-log.wal` 追加一行 JSONL 就返回（`BASE_PATH` 不可用时回退系统临时目录），独立消费者协程 tail WAL 并写出到目标 logger；超过 `wal_max_bytes`（默认 100MB）轮转为 `.1`、保留最近 `wal_keep`（默认 3）份。**不丢与崩溃边界**：写目标 logger（或 handler 故障转死信）成功后才把位点覆写进 `.offset`，进程崩溃（kill -9 / 段错误）重启后从 `.offset` 续写，at-least-once 可能重复几条但绝不丢；机器断电丢未落盘部分（不加 fsync 以保证旁路零等待）。**handler 故障不丢**：目标 handler 抛异常时把该条**原始 JSONL 行**转存 `api-scheduling-log.dead.wal`（与主 WAL 同目录规则），主流位点照常推进；死信不自动消费（坏 handler 重放会死循环），供运维查看/重放。非协程环境（单测 / CLI）无主 WAL，降级为同步写，handler 失败同样转死信。所有记录带 `component=api-scheduling`，任何异常都不冒泡到业务 |
 | Metrics | `MetricsInterface` 默认绑定 `NullMetrics`（不上报）；可替换为宿主实现接收 `outbound.success` / `outbound.failure` / `outbound.duration_ms` |
 | 协程 HTTP | 出站与 OAuth2 token 请求均用 `Hyperf\Guzzle\ClientFactory` 协程客户端（生产依赖已内置）；等待一律 `Coroutine::sleep`，需在 Swoole 协程环境运行 |
 | 延迟队列声明 | `DelayQueueSetup::ensureDeclared()` 在首次投递延迟/死信消息时自动调用（幂等），外层无需手动 setup；只有主 exchange 由 `@Consumer` 启动时声明 |
@@ -210,7 +210,7 @@ php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling
   1. 配好 `config/autoload/db.php`、`redis.php`、`amqp.php` 的 **`default`** 连接（见 2.1–2.3）——这三份是唯一必须外层配置的外部依赖。
   2. 管理 API **无内置鉴权**：外层须用网关/中间件对 `/api-scheduling/*` 做访问控制（见 2.5）。
   3. 在 Swoole 协程环境运行，出站 HTTP 与等待均依赖协程（见 2.4）。
-  4. 日志已改为组件私有 + WAL 旁路（见 2.4），**无需**外层绑定或配置，也不读取宿主全局 `LoggerInterface`；确需自定义时用私有键 `api_scheduling.logger` 或 `Log::setLogger()` 注入。Metrics 仍库内自给自足。
+   4. 日志由 `ConfigProvider` 启动期声明 `api-scheduling` group，宿主**零配置**即按天轮转写到 `/data/storage/{APP_NAME}/logs/api-scheduling/`（见 2.4）；不占全局 `LoggerInterface`、不读宿主全局 logger 绑定。宿主可在 `logger.php` 覆盖同名 group，或用 `Log::setLogger()` 注入；私有键 `api_scheduling.logger` 只用于非 Hyperf 兜底。Metrics 仍库内自给自足。
 
 > **升级/改动后必须清注解缓存**：Hyperf 会把注解扫描结果缓存到宿主 `runtime/container/scan.cache`（`config/autoload/annotations.php` 里 `scan_cacheable` 为 `true` 时生效）。该缓存存在时扫描器**直接反序列化、不再重新扫描**，所以升级组件或改了注解后，不删缓存就会出现"代码是新的、路由还是旧的"。标准操作：
 >

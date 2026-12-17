@@ -7,6 +7,7 @@ namespace AX\ApiScheduling\Common;
 use AX\ApiScheduling\Constants;
 use Hyperf\Utils\ApplicationContext;
 use Hyperf\Contract\ConfigInterface;
+use Hyperf\Logger\LoggerFactory;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Handler\StreamHandler;
 use Monolog\Logger;
@@ -18,10 +19,12 @@ use Psr\Log\NullLogger;
  *
  * logger 解析顺序：
  *   1. setLogger() 显式注入（测试/宿主主动接管，最高优先级）；
- *   2. 组件私有 logger：只读 api_scheduling.logger 配置构建，缺失则用默认 stdout Monolog；
+ *   2. 组件私有 logger：容器里有 LoggerFactory 时按 group 取（复用 ConfigProvider 声明的
+ *      api-scheduling group 与宿主日志风格），否则回退自建 stdout Monolog（此时
+ *      api_scheduling.logger 可覆盖 stream/channel 等）；
  *   3. NullLogger 兜底。
  *
- * 隔离：不占用宿主全局 LoggerInterface 键、不新增容器绑定、不写宿主 config。
+ * 隔离：不占用宿主全局 LoggerInterface 键、不新增容器绑定、不写宿主 config（只读）。
  * 旁路：业务调用只往 WAL 顺序 append 一行 JSONL 后立即返回，不等格式化/目标 handler；
  *      非协程环境（单测/CLI）降级为同步写，仍吞异常。
  * 死信：目标 handler 抛 \Throwable 时把该条原始 JSONL 行转存死信 WAL（不自动消费），
@@ -137,12 +140,34 @@ final class Log
 
     /**
      * 构建组件私有 logger。
-     * 为什么不用容器里的 LoggerInterface：全局键属于宿主，占用它会污染宿主容器（隔离约束）。
-     * 这里只读组件私有配置 api_scheduling.logger，既不新增绑定也不写 config；
-     * 宿主零配置时用默认 stdout Monolog，Monolog 不可用时最终降级 NullLogger。
+     * 优先级（用户拍板）：LoggerFactory group 优先，api_scheduling.logger 仅用于非容器兜底。
+     *   1) 容器里有 LoggerFactory 时，按 group 取（name/group 都传 Constants::LOG_CHANNEL，
+     *      P-004/C-4 要求两个参数都传），复用 ConfigProvider 启动期声明的 api-scheduling
+     *      group——宿主零配置即复用宿主日志风格（按 group 分目录 + 按天轮转）。写前只读
+     *      配置拿到 filename 并自建父目录（0775），失败就降级 stdout，绝不冒泡（P-051）。
+     *   2) 非 Hyperf / 容器无 LoggerFactory / 取 logger 或建目录异常：回退原有自建 stdout
+     *      Monolog 逻辑，此时 api_scheduling.logger 的 stream/channel/format 仍可覆盖。
+     *   3) Monolog 类缺失或配置非法：NullLogger。
+     * 不占用全局 LoggerInterface 键、不 set 任何配置：隔离约束不变（P-051）。
      */
     private static function buildPrivateLogger(): LoggerInterface
     {
+        // 1) 容器可用：优先走 LoggerFactory 的具名 group。
+        try {
+            if (ApplicationContext::hasContainer()) {
+                $container = ApplicationContext::getContainer();
+                if ($container->has(LoggerFactory::class) && self::ensureDeclaredLogDir($container)) {
+                    /** @var LoggerFactory $factory */
+                    $factory = $container->get(LoggerFactory::class);
+                    $channel = Constants::LOG_CHANNEL;
+                    return $factory->get($channel, $channel); // name = group = 'api-scheduling'
+                }
+            }
+        } catch (\Throwable $e) {
+            // group 未声明 / LoggerFactory 构造失败 / 容器异常：吞掉，落到下面的 stdout 兜底。
+        }
+
+        // 2) 非 Hyperf / LoggerFactory 不可用：自建 stdout Monolog（原有逻辑保留）。
         try {
             $opts = self::loggerOptions();
 
@@ -176,6 +201,37 @@ final class Log
         } catch (\Throwable $e) {
             // Monolog 类缺失或配置非法：最终兜底，绝不冒泡。
             return new NullLogger();
+        }
+    }
+
+    /**
+     * 写日志前确保 ConfigProvider 声明的 group 日志目录存在。
+     * 只读 ConfigInterface::get（不 set），取的是本包自己声明的
+     * logger.api-scheduling.handler.constructor.filename，取不到路径就把建目录交给 Monolog 自己处理。
+     * /data/storage/{APP_NAME} 在宿主上默认不存在，故递归 mkdir 0775；失败返回 false 让调用方
+     * 降级 stdout，异常一律吞掉（日志不能影响业务，P-005/P-051）。
+     *
+     * @param object $container ApplicationContext::getContainer() 的容器实例
+     */
+    private static function ensureDeclaredLogDir($container): bool
+    {
+        try {
+            if (!$container->has(ConfigInterface::class)) {
+                return true;
+            }
+            /** @var ConfigInterface $config */
+            $config = $container->get(ConfigInterface::class);
+            $filename = $config->get('logger.' . Constants::LOG_CHANNEL . '.handler.constructor.filename');
+            if (!is_string($filename) || $filename === '') {
+                return true;
+            }
+            $dir = dirname($filename);
+            if (is_dir($dir)) {
+                return true;
+            }
+            return @mkdir($dir, 0775, true) || is_dir($dir);
+        } catch (\Throwable $e) {
+            return false;
         }
     }
 
