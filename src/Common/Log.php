@@ -7,6 +7,7 @@ namespace AX\ApiScheduling\Common;
 use AX\ApiScheduling\Constants;
 use Hyperf\Utils\ApplicationContext;
 use Hyperf\Contract\ConfigInterface;
+use Hyperf\DbConnection\Db;
 use Hyperf\Logger\LoggerFactory;
 use Monolog\Formatter\LineFormatter;
 use Monolog\Handler\StreamHandler;
@@ -29,6 +30,9 @@ use Psr\Log\NullLogger;
  *      非协程环境（单测/CLI）降级为同步写，仍吞异常。
  * 死信：目标 handler 抛 \Throwable 时把该条原始 JSONL 行转存死信 WAL（不自动消费），
  *      主流位点照常推进——既不让坏 handler 卡死日志流，也不丢这一条。
+ * 类型分发：WAL 行带 kind（log/audit/call，缺省兼容旧行的 log）。消费者按 kind 分发：
+ *      log → emit() 写 logger；audit/call → writeDbRow() 用 insertOrIgnore 幂等写表。
+ *      审计与调用记录因此与日志共用一套 WAL / 消费者 / offset / 死信，不新建第二套。
  * 所有记录带 component=api-scheduling；任何异常都不冒泡到业务。
  */
 final class Log
@@ -102,16 +106,28 @@ final class Log
      */
     private static function write(string $level, string $message, array $context): void
     {
+        // facade 签名与行为不变：日志只是 kind=log 的一种旁路记录，统一走 enqueue。
+        self::enqueue('log', [
+            'level' => $level,
+            'message' => $message,
+            'context' => self::normalize($context),
+        ]);
+    }
+
+    /**
+     * 旁路统一入口：把任意 kind 的记录 append 到 WAL 后立即返回（协程）；非协程降级为同步 dispatch。
+     *
+     * $record 与 WAL 行 payload 一一对应（不含 kind/ts，由本方法补齐）：
+     *   - log：['level'=>..., 'message'=>..., 'context'=>...]
+     *   - audit/call：['table'=>..., 'row'=>...]
+     * 任何异常都在此吞掉——旁路永远不能成为业务失败的原因（P-005 / C-5）。
+     */
+    public static function enqueue(string $kind, array $record): void
+    {
         try {
-            $normalized = self::normalize($context);
-            $payload = [
-                'ts' => date('Y-m-d H:i:s'),
-                'level' => $level,
-                'message' => $message,
-                'context' => $normalized,
-            ];
+            $payload = array_merge(['kind' => $kind, 'ts' => date('Y-m-d H:i:s')], $record);
             $line = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            if ($line === false) {
+            if ($line === false && $kind === 'log') {
                 // context 里混进资源/闭包：换成安全占位重试，仍失败就放弃这一条（旁路可丢单条，不可阻塞）。
                 $payload['context'] = ['component' => Constants::LOG_CHANNEL, '_unserializable' => true];
                 $line = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -122,9 +138,9 @@ final class Log
             $line .= "\n";
 
             if (!self::coroutineEnvironment()) {
-                // 非协程（单测/CLI）没有 WAL 也没有消费者：同步写目标 logger 并吞异常，
-                // 保证纯逻辑测试可跑；handler 故障同样转死信，不产生主 WAL。
-                if (!self::emit($level, $message, $normalized)) {
+                // 非协程（单测/CLI）没有 WAL 也没有消费者：同步 dispatch 并吞异常，
+                // 保证纯逻辑测试可跑；写出故障同样转死信，不产生主 WAL。
+                if (!self::dispatch($kind, $record)) {
                     self::appendDeadLetter($line);
                 }
                 return;
@@ -135,6 +151,44 @@ final class Log
             self::ensureConsumer();
         } catch (\Throwable $e) {
             // swallow：WAL 目录不可写、json 异常等都不能冒泡到业务调用栈。
+        }
+    }
+
+    /**
+     * WAL 行分发：按 kind 写目标；成功 true / 失败 false（调用方转死信、位点照常推进）。
+     * log → 现有 emit()；audit/call → writeDbRow()。未知 kind 与旧 WAL 行（无 kind）按 log 处理。
+     *
+     * @param array $decoded WAL 行解码后的 payload
+     */
+    private static function dispatch(string $kind, array $decoded): bool
+    {
+        if ($kind === 'audit' || $kind === 'call') {
+            $table = (isset($decoded['table']) && is_string($decoded['table'])) ? $decoded['table'] : '';
+            $row = (isset($decoded['row']) && is_array($decoded['row'])) ? $decoded['row'] : [];
+            return self::writeDbRow($table, $row);
+        }
+        // log（缺省兼容）：旧 WAL 行没有 kind 字段，也走这里。
+        $level = (isset($decoded['level']) && is_string($decoded['level'])) ? $decoded['level'] : 'info';
+        $message = (isset($decoded['message']) && is_string($decoded['message'])) ? $decoded['message'] : '';
+        $ctx = (isset($decoded['context']) && is_array($decoded['context'])) ? $decoded['context'] : [];
+        return self::emit($level, $message, $ctx);
+    }
+
+    /**
+     * 幂等写 audit/call 表：Query Builder insertOrIgnore → MySQL INSERT IGNORE，唯一键冲突静默跳过，
+     * 保证 at-least-once 的 WAL 重放不产生重复行。异常吞掉返回 false，由调用方转死信。
+     */
+    private static function writeDbRow(string $table, array $row): bool
+    {
+        if ($table === '' || $row === []) {
+            // 结构不完整（理论上不会发生）：不写也算成功，避免坏行卡住位点推进。
+            return true;
+        }
+        try {
+            Db::table($table)->insertOrIgnore($row);
+            return true;
+        } catch (\Throwable $e) {
+            return false;
         }
     }
 
@@ -493,11 +547,18 @@ final class Log
                 }
                 $rawLine = substr($line, 0, $len - 1); // 原始行（不含换行），死信原样转存
                 $decoded = json_decode($rawLine, true);
-                if (is_array($decoded) && isset($decoded['level'], $decoded['message'])
-                    && is_string($decoded['level']) && is_string($decoded['message'])) {
-                    $ctx = (isset($decoded['context']) && is_array($decoded['context'])) ? $decoded['context'] : [];
-                    if (!self::emit($decoded['level'], $decoded['message'], $ctx)) {
-                        // handler 故障：该条转死信，主流位点照常推进（不卡死、不丢）。
+                if (is_array($decoded)) {
+                    // 缺省 kind=log：兼容改造前的旧 WAL 行（没有 kind 字段）。
+                    $kind = (isset($decoded['kind']) && is_string($decoded['kind'])) ? $decoded['kind'] : 'log';
+                    if ($kind === 'audit' || $kind === 'call') {
+                        $processable = isset($decoded['table'], $decoded['row'])
+                            && is_string($decoded['table']) && is_array($decoded['row']);
+                    } else {
+                        $processable = isset($decoded['level'], $decoded['message'])
+                            && is_string($decoded['level']) && is_string($decoded['message']);
+                    }
+                    if ($processable && !self::dispatch($kind, $decoded)) {
+                        // 写出故障（handler/DB）：该条转死信，主流位点照常推进（不卡死、不丢）。
                         self::appendDeadLetter($rawLine);
                     }
                 }

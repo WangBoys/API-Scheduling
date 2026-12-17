@@ -139,6 +139,10 @@ php bin/hyperf.php vendor:publish ax-unityguard/api-scheduling
 | 协程 HTTP | 出站与 OAuth2 token 请求均用 `Hyperf\Guzzle\ClientFactory` 协程客户端（生产依赖已内置）；等待一律 `Coroutine::sleep`，需在 Swoole 协程环境运行 |
 | 延迟队列声明 | `DelayQueueSetup::ensureDeclared()` 在首次投递延迟/死信消息时自动调用（幂等），外层无需手动 setup；只有主 exchange 由 `@Consumer` 启动时声明 |
 
+**审计 / 调用记录也走 WAL 旁路（与日志共用一套）**：`AuditLogger::log()`（配置变更审计，写 `api_scheduling_audit_log`）与 `CallLogger::log()`（每次 attempt 的调用明细，写 `api_scheduling_call_log`）都经 `Log::enqueue(kind, record)` 追加到同一条 WAL。WAL 行带 `kind`（`log`/`audit`/`call`，缺省兼容旧行的 `log`），一个消费者协程按 kind 分发：`log` 写 logger、`audit`/`call` 写对应表；共用同一个 `.offset`、死信 WAL 与轮转策略，不新建第二套。业务调用只 append 一行即返回，**不等 DB insert**；写表失败（含 DB 故障）转死信 WAL、主流位点照常推进；非协程环境（单测/CLI）降级为同步写表（保留可测性），异常同样吞掉。请求/响应摘要 `requestSummary()`/`responseSummary()` 仍是纯内存同步计算，不受影响。三个 facade 签名与全部调用点零改动。
+
+**幂等去重**：WAL 是 at-least-once（崩溃重放可能重复投递），因此写表统一用 `insertOrIgnore()`（MySQL `INSERT IGNORE`），靠唯一键保证表里不产生重复行：`call_log` 唯一键 `(tenant_id, trace_id, attempt)`，`audit_log` 新增 `event_key`（业务侧生成：`entity_action_entityId_` + 16 位随机，严格 ≤64）+ 唯一键 `(tenant_id, event_key)`。存量数据清理**只交付迁移 SQL**（`vendor:publish` 项 `api-scheduling-audit-call-unique` → `api_scheduling_alter_audit_call_unique.sql`，含备份表 → 删重复留 `MIN(id)` → 加唯一键），组件不自动执行删数据；由运维先备份、人工确认后执行，删数据不可逆。
+
 ### 2.5 通用注意事项
 
 - **凭据与脱敏**：`provider.credentials` 明文入库。调用记录的 `request_summary`/`response_summary` 经 `Redactor` 按敏感键（`password/secret/token/api_key/authorization/signature` 等）掩码并截断到约 4KB（`LOG_SUMMARY_MAX_BYTES = 4096`）；`log_body=false` 时只记 path/query/脱敏 header。OAuth token 只存 Redis、不进调用记录。**不要**把 `credentials` 原样传给日志或页面非管理员接口。

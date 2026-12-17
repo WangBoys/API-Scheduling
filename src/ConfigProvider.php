@@ -104,6 +104,13 @@ class ConfigProvider
                     // P-014：字段名必须是 destination，写 target 会被 vendor:publish 静默跳过。
                     'destination' => BASE_PATH . '/migrations/api_scheduling_alter_task_last_error_text.sql',
                 ],
+                [
+                    'id' => 'api-scheduling-audit-call-unique',
+                    'description' => 'Alter migration: add unique keys for audit/call log idempotency (with dedup backup)',
+                    'source' => dirname(__DIR__) . '/migrations/alter_audit_call_unique.sql',
+                    // P-014：字段名必须是 destination，写 target 会被 vendor:publish 静默跳过。
+                    'destination' => BASE_PATH . '/migrations/api_scheduling_alter_audit_call_unique.sql',
+                ],
             ],
         ];
     }

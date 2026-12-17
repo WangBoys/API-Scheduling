@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS `api_scheduling_call_log` (
   `expires_at` DATETIME NOT NULL COMMENT '保留期到期时间（默认 365 天）',
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_call_idem` (`tenant_id`, `trace_id`, `attempt`) COMMENT '幂等：一次调用的一次 attempt 只记一行',
   KEY `idx_trace` (`trace_id`),
   KEY `idx_registration` (`registration_name`, `created_at`),
   KEY `idx_task` (`task_id`),
@@ -90,7 +91,9 @@ CREATE TABLE IF NOT EXISTS `api_scheduling_audit_log` (
   `before_json` TEXT NULL,
   `after_json` TEXT NULL,
   `operator` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '操作人，预留宿主注入',
+  `event_key` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '幂等键：业务侧生成的唯一事件标识',
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_audit_event` (`tenant_id`, `event_key`) COMMENT '幂等：同一事件只记一行',
   KEY `idx_entity` (`entity`, `entity_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='API 调度-配置变更审计';
