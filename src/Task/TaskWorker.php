@@ -6,7 +6,9 @@ namespace AX\ApiScheduling\Task;
 
 use AX\ApiScheduling\Client\CallContext;
 use AX\ApiScheduling\Client\OutboundPipeline;
+use AX\ApiScheduling\Common\ErrorCode;
 use AX\ApiScheduling\Common\Log;
+use AX\ApiScheduling\Common\Result;
 use AX\ApiScheduling\Constants;
 use AX\ApiScheduling\Registry\RegistryInterface;
 
@@ -42,16 +44,21 @@ class TaskWorker
     /** @var TaskDispatcherInterface */
     private $dispatcher;
 
+    /** @var TaskResultDispatcher|null 终态回调分发器；可为 null（未接线时只落库不回调） */
+    private $resultDispatcher;
+
     public function __construct(
         TaskRepository $tasks,
         RegistryInterface $registry,
         OutboundPipeline $pipeline,
-        TaskDispatcherInterface $dispatcher
+        TaskDispatcherInterface $dispatcher,
+        ?TaskResultDispatcher $resultDispatcher = null
     ) {
         $this->tasks = $tasks;
         $this->registry = $registry;
         $this->pipeline = $pipeline;
         $this->dispatcher = $dispatcher;
+        $this->resultDispatcher = $resultDispatcher;
     }
 
     /**
@@ -120,7 +127,15 @@ class TaskWorker
         $task = $claimed['task'];
         $context = $claimed['context'];
         if ($context === null) {
-            $this->markFailure($task, 'registration not found or disabled');
+            // resolve 失败时没有 pipeline Result：构造失败 Result 统一走 markFailure，
+            // 让落库（失败/退避）与终态回调共用同一条路径，避免两套分支行为漂移。
+            $result = Result::fail(
+                ErrorCode::CONFIG_NOT_FOUND,
+                'registration not found or disabled',
+                (string) ($task['trace_id'] ?? ''),
+                ['registration' => (string) ($task['registration_name'] ?? '')]
+            );
+            $this->markFailure($task, $result);
             return false;
         }
 
@@ -135,7 +150,10 @@ class TaskWorker
             $stopHeartbeat();
         }
         if ($result->isSuccess()) {
-            $this->tasks->succeed((string) $task['id']);
+            // 先落库（含 result_json 持久化），再回调：回调读到的任务行必已是终态，
+            // 且回调异常不影响任务事实源。
+            $this->tasks->succeed((string) $task['id'], $this->encodeResult($result));
+            $this->dispatchResult($task, $result);
             return true;
         }
 
@@ -143,28 +161,36 @@ class TaskWorker
         // 不重试、不重投 MQ；调用类失败才走现有退避/DLQ 链。
         if (TaskFailureDetail::isBusinessFailure($result)) {
             $detail = TaskFailureDetail::build($result);
-            $this->tasks->failBusiness((string) $task['id'], $detail);
+            $this->tasks->failBusiness((string) $task['id'], $detail, $this->encodeResult($result));
             Log::warning('task business failure, marked failed without retry', [
                 'task_id' => $task['id'],
                 'detail' => $detail,
             ]);
+            // 业务失败直接终态，属于终态回调范围。
+            $this->dispatchResult($task, $result);
             return false;
         }
 
-        $this->markFailure($task, $result->getMessage() . ' (code ' . $result->getCode() . ')');
+        $this->markFailure($task, $result);
         return false;
     }
 
     /**
+     * 落库失败结果；仅当 fail() 判定已进入终态时才回调，
+     * 排队退避中的中间态不回调（宿主只关心终态）。
+     *
      * @param array $task
      */
-    private function markFailure(array $task, string $error): void
+    private function markFailure(array $task, Result $result): void
     {
+        $error = $result->getMessage() . ' (code ' . $result->getCode() . ')';
+        $resultJson = $this->encodeResult($result);
         $outcome = $this->tasks->fail(
             (string) $task['id'],
             (int) ($task['retry_count'] ?? 0),
             (int) ($task['max_retry'] ?? 3),
-            $error
+            $error,
+            $resultJson
         );
         if ($outcome['status'] === Constants::TASK_FAILED) {
             Log::warning('task exhausted retries, routed to DLQ', [
@@ -172,9 +198,44 @@ class TaskWorker
                 'error' => $error,
             ]);
             $this->dispatcher->publishDeadLetter((string) $task['id'], ['error' => $error]);
+            $this->dispatchResult($task, $result);
             return;
         }
         // Retry scheduled: wake it via a DLX fixed-TTL delay queue.
         $this->dispatcher->publishDelayed((string) $task['id'], (int) $outcome['delay']);
+    }
+
+    /**
+     * 把 Result 序列化为 result_json 字符串；编码失败或非法 UTF-8 返回 null，
+     * 由仓储层存 null，不让编码问题阻断任务落库。
+     */
+    private function encodeResult(Result $result): ?string
+    {
+        $json = json_encode(
+            $result->toArray(),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+
+        return is_string($json) ? $json : null;
+    }
+
+    /**
+     * 终态回调入口：未注入 dispatcher 时静默跳过（兼容既有实例化/测试）；
+     * 再兜一层 Throwable，确保回调任何意外都不影响任务执行结果。
+     */
+    private function dispatchResult(array $task, Result $result): void
+    {
+        if ($this->resultDispatcher === null) {
+            return;
+        }
+
+        try {
+            $this->resultDispatcher->dispatch($task, $result);
+        } catch (\Throwable $e) {
+            Log::error('task result dispatch failed unexpectedly', [
+                'task_id' => $task['id'] ?? '',
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

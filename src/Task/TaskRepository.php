@@ -38,17 +38,32 @@ class TaskRepository
     /**
      * @param array $data tenant_id, registration_name, provider_name,
      *                    endpoint_id, idempotency_key, payload, status,
-     *                    priority, next_execute_at, max_retry, trace_id
+     *                    priority, next_execute_at, max_retry, trace_id,
+     *                    handler_key, context_json
      */
     public function create(array $data): string
     {
         $now = date('Y-m-d H:i:s');
+        // handler_key 标识结果回调处理器；context_json 保存回调上下文（上层通常已编码为 JSON 字符串）。
+        // 兼容直接传数组的调用方：非字符串且非 null 时在此编码；空字符串原样写入，避免被误转为 "[]" 或 null。
+        $contextJson = $data['context_json'] ?? null;
+        if ($contextJson !== null && !is_string($contextJson)) {
+            $encoded = json_encode($contextJson, JSON_UNESCAPED_UNICODE);
+            if ($encoded === false) {
+                // 上层传入不可编码的值（如非法 UTF-8）时不让整条任务创建失败：降级为 null 并记 warning。
+                error_log('TaskRepository::create context_json encode failed: ' . json_last_error_msg());
+                $encoded = null;
+            }
+            $contextJson = $encoded;
+        }
         return (string) Db::table('api_scheduling_task')->insertGetId([
             'tenant_id' => $data['tenant_id'] ?? Constants::DEFAULT_TENANT_ID,
             'registration_name' => $data['registration_name'] ?? '',
             'provider_name' => $data['provider_name'] ?? '',
             'endpoint_id' => (int) ($data['endpoint_id'] ?? 0),
             'idempotency_key' => (string) ($data['idempotency_key'] ?? ''),
+            'handler_key' => (string) ($data['handler_key'] ?? ''),
+            'context_json' => $contextJson,
             'payload' => json_encode($data['payload'] ?? [], JSON_UNESCAPED_UNICODE),
             'status' => $data['status'] ?? Constants::TASK_PENDING,
             'priority' => (int) ($data['priority'] ?? 100),
@@ -87,11 +102,16 @@ class TaskRepository
         return $row;
     }
 
-    public function succeed(string $id): void
+    /**
+     * 置终态为成功并落 result_json：成功响应的完整 JSON 原文。
+     * 终态回调统一从库里读取该列，保证跨机部署下回调进程与执行进程看到同一份结果。
+     */
+    public function succeed(string $id, ?string $resultJson = null): void
     {
         Db::table('api_scheduling_task')->where('id', $id)->update([
             'status' => Constants::TASK_SUCCESS,
             'last_error' => null,
+            'result_json' => $resultJson,
             'updated_at' => date('Y-m-d H:i:s'),
         ]);
     }
@@ -103,8 +123,10 @@ class TaskRepository
      * @return array{status: string, delay: int} delay is the backoff seconds
      *               (0 when the task is terminally failed); the worker uses it
      *               to publish a delayed wake-up via the DLX delay queues.
+     * @param string|null $resultJson 失败时归一的 Result JSON，落库供终态回调跨机读取；
+     *                                重试分支同样写入，终态以最后一次执行为准。
      */
-    public function fail(string $id, int $retryCount, int $maxRetry, string $error): array
+    public function fail(string $id, int $retryCount, int $maxRetry, string $error, ?string $resultJson = null): array
     {
         $now = time();
         if ($retryCount >= $maxRetry) {
@@ -114,6 +136,7 @@ class TaskRepository
                 // W-02 已把 last_error 扩为 TEXT；旧 500 字符截断会让业务失败的
                 // 详细原因（code/message/status/响应摘要）再次被截掉，放宽到安全上限。
                 'last_error' => mb_substr($error, 0, self::LAST_ERROR_MAX_CHARS),
+                'result_json' => $resultJson,
                 'updated_at' => date('Y-m-d H:i:s', $now),
             ]);
             return ['status' => Constants::TASK_FAILED, 'delay' => 0];
@@ -124,6 +147,7 @@ class TaskRepository
             'retry_count' => $retryCount + 1,
             'next_execute_at' => date('Y-m-d H:i:s', $now + $delay),
             'last_error' => mb_substr($error, 0, self::LAST_ERROR_MAX_CHARS),
+            'result_json' => $resultJson,
             'updated_at' => date('Y-m-d H:i:s', $now),
         ]);
         return ['status' => Constants::TASK_PENDING, 'delay' => $delay];
@@ -135,12 +159,15 @@ class TaskRepository
      * 与 fail() 的区别：fail() 是"调用类失败"的退避链（可能还在 retry_count < max
      * 时置回 pending）；业务失败是确定性错误，重试无意义，因此一次性置终态。
      * 调用方据此**不要**再 publishDelayed/publishDeadLetter。
+     *
+     * @param string|null $resultJson 失败时归一的 Result JSON，落库供终态回调跨机读取。
      */
-    public function failBusiness(string $id, string $detail): void
+    public function failBusiness(string $id, string $detail, ?string $resultJson = null): void
     {
         Db::table('api_scheduling_task')->where('id', $id)->update([
             'status' => Constants::TASK_FAILED,
             'last_error' => mb_substr($detail, 0, self::LAST_ERROR_MAX_CHARS),
+            'result_json' => $resultJson,
             'updated_at' => date('Y-m-d H:i:s'),
         ]);
     }

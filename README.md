@@ -378,6 +378,101 @@ vendor/bin/phpunit --testsuite Integration
 - 集成测试：SQL 迁移建表验证（可后续扩展 Registry/Task 的 DB 用例）。
 - 集成测试连接参数可用环境变量覆盖：`API_SCHED_TEST_DSN`（默认 `mysql:host=127.0.0.1;port=3306;dbname=api_scheduling_test;charset=utf8mb4`）、`API_SCHED_TEST_USER`、`API_SCHED_TEST_PASS`（默认 `root`）。仓库自带 `docker-compose.yml` 启动 MySQL 5.7 / Redis 6 / RabbitMQ 3-management。
 
+## 4.1 异步任务结果回调（宿主注册式处理器）
+
+异步任务（`enqueue()`）进入终态后，SDK 会回调宿主注册的处理器，把本次调用的完整结果交给宿主驱动后续业务逻辑。不传 callback_url、不跨进程传闭包：处理器类由宿主自己实现，映射关系写在宿主代码里，随部署走。
+
+### 宿主接入（两步）
+
+1）实现处理器（后续业务写在这里）：
+
+```php
+use AX\ApiScheduling\Task\TaskResult;
+use AX\ApiScheduling\Task\TaskResultHandlerInterface;
+
+final class OrderResultHandler implements TaskResultHandlerInterface
+{
+    public function handle(TaskResult $result): void
+    {
+        if (!$result->isSuccess()) {
+            // 失败分支：按 $result->getCode() / getMessage() 决定告警还是忽略
+            return;
+        }
+        $orderId = $result->getContext()['order_id'] ?? null;  // 宿主业务上下文
+        $data    = $result->getData();                          // 供应商响应体
+        // ... 写回业务表、发通知等
+    }
+}
+```
+
+2）注册映射（`handlers()` 按业务场景 key，`defaults()` 按端点名；支持 `provider/*` 通配）：
+
+```php
+use AX\ApiScheduling\Task\TaskResultHandlerProviderInterface;
+
+final class HandlerMap implements TaskResultHandlerProviderInterface
+{
+    public function handlers(): array
+    {
+        return ['order.replenish' => ReplenishOrderResultHandler::class];
+    }
+
+    public function defaults(): array
+    {
+        return [
+            'payment/createOrder' => OrderResultHandler::class,
+            'notify/*'            => GenericNotifyHandler::class,
+        ];
+    }
+}
+
+// config/autoload/dependencies.php
+TaskResultHandlerProviderInterface::class => App\Service\HandlerMap::class,
+```
+
+调用侧：`enqueue()` 的 options 新增两个可选键——`handler_key`（显式指定业务场景处理器）与 `context`（宿主业务上下文，原样落库并在回调时带回）：
+
+```php
+$taskId = $this->apiClient->enqueue('payment/createOrder', $envelope, [
+    'idempotency_key' => $key,
+    'handler_key'     => 'order.replenish',   // 可选
+    'context'         => ['order_id' => 12345, 'scene' => 'replenish'], // 可选
+]);
+```
+
+### 解析优先级（命中即停）
+
+1. `handler_key` → `handlers()[$handler_key]`
+2. `registration_name` → `defaults()` 精确匹配
+3. `defaults()` 中 `provider/*` 通配（取 registration_name 第一个 `/` 前的 provider 段）
+4. 全部未命中 → 只落库不回调，记 warning
+
+### TaskResult 字段
+
+| 字段 | 类型 | 来源 |
+|---|---|---|
+| taskId | string | 任务表主键 |
+| registrationName | string | 任务表 `registration_name` |
+| handlerKey | string | 任务表 `handler_key`（未传为 `''`） |
+| idempotencyKey | string | 任务表 `idempotency_key` 原值 |
+| traceId | string | 任务表 `trace_id` |
+| success | bool | `Result::isSuccess()` |
+| code | int | `Result::getCode()` |
+| message | string | `Result::getMessage()` |
+| data | mixed | `Result::getData()`（仅成功时有值） |
+| meta | array | `Result::getMeta()` 原样透传（status/attempt/registration，失败时含 response_summary） |
+| payload | array | 任务表 `payload`（原入参 envelope） |
+| context | array | 任务表 `context_json`（宿主业务上下文） |
+
+> `meta` 是管道诊断信息，`context` 是宿主业务上下文，两者不混用。失败时 `data` 为 null，`last_error` 不回传。
+
+### 数据列与异常边界
+
+- `api_scheduling_task` 新增三列：`handler_key`、`context_json`、`result_json`（迁移 `migrations/alter_task_result_handler.sql`，需执行）。
+- 仅终态触发：成功 / 重试耗尽 failed / 业务失败（4xx）直接 failed；退避中 pending 不触发回调。
+- 回调在 consumer 进程的协程池内执行（不是 `enqueue()` 调用进程）；处理器内重活请自行异步化。
+- 宿主处理器抛异常：SDK 只记 error 日志、不重试、不改任务终态；补偿由宿主负责。
+
 ## 9. 明确不做
 
 反向代理 / Sidecar / 独立网关；工作流编排；定时调用（由业务方自行实现）；多租户运行时上下文传播（仅预留列）；声明式注解绑定 endpoint；强制 JSON Schema；HMAC 签名实现；AES 加密凭据；自动清理过期调用记录（由业务方定时任务负责）。

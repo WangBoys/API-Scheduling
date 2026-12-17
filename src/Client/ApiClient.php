@@ -7,6 +7,7 @@ namespace AX\ApiScheduling\Client;
 use AX\ApiScheduling\Common\ApiException;
 use AX\ApiScheduling\Common\BooleanValue;
 use AX\ApiScheduling\Common\ErrorCode;
+use AX\ApiScheduling\Common\Log;
 use AX\ApiScheduling\Common\Result;
 use AX\ApiScheduling\Common\Trace;
 use AX\ApiScheduling\Constants;
@@ -74,6 +75,39 @@ class ApiClient implements ApiClientInterface
 
         $priority = (int) ($options['priority'] ?? 100); // lower = higher priority
 
+        // 回调处理器标识由调用方经 options 透传：只接受字符串，类型不符时降级为空串并告警，
+        // 不抛异常——这是可选扩展字段，脏数据不应阻断入队主流程。
+        $handlerKey = $options['handler_key'] ?? '';
+        if (!is_string($handlerKey)) {
+            Log::warning('enqueue handler_key must be string, ignored', ['handler_key_type' => gettype($handlerKey)]);
+            $handlerKey = '';
+        }
+
+        // 回调上下文在这里就序列化成 JSON 字符串，TaskRepository 收到的始终是字符串或 null，
+        // 避免在仓储层对非字符串做二次编码；非数组（非 null）视为调用方传错，降级为无上下文。
+        $context = $options['context'] ?? null;
+        if ($context !== null && !is_array($context)) {
+            Log::warning('enqueue context must be array, ignored', ['context_type' => gettype($context)]);
+            $context = null;
+        }
+
+        $contextJson = null;
+        // 空数组没有回调上下文语义，统一落 null，避免库里出现无意义的 '[]'。
+        if (is_array($context) && $context !== []) {
+            $encoded = json_encode($context, JSON_UNESCAPED_UNICODE);
+            if ($encoded === false) {
+                // 编码失败（如非法 UTF-8）降级为 null，任务照常入队，回调方按无上下文处理。
+                Log::warning('enqueue context encode failed', ['error' => json_last_error_msg()]);
+            } else {
+                $contextJson = $encoded;
+                $bytes = strlen($contextJson);
+                // 超限只告警不截断：截断会留下无法解析的半截 JSON，宁可原样入库交由存储层判定。
+                if ($bytes > 65536) {
+                    Log::warning('enqueue context too large', ['bytes' => $bytes]);
+                }
+            }
+        }
+
         // Insert with unique (endpoint_id, idempotency_key); duplicate = no-op.
         $existing = $this->tasks->findByIdempotencyKey($snapshot->endpoint->id, $idempotencyKey);
         if ($existing) {
@@ -86,6 +120,8 @@ class ApiClient implements ApiClientInterface
             'provider_name' => $snapshot->provider->name,
             'endpoint_id' => $snapshot->endpoint->id,
             'idempotency_key' => $idempotencyKey,
+            'handler_key' => $handlerKey,
+            'context_json' => $contextJson,
             'payload' => $envelope,
             'status' => Constants::TASK_PENDING,
             'priority' => $priority,
